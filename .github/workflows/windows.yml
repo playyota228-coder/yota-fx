@@ -30,7 +30,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install audio test dependencies
-        run: python -m pip install --only-binary=:all: numpy pedalboard==0.9.26
+        run: 'python -m pip install --only-binary=:all: numpy pedalboard==0.9.26'
 
       - name: Test VST3 bundles and render audio
         run: python tools/render.py build/bin out/audio
