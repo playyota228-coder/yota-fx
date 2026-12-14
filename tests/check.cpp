@@ -117,6 +117,7 @@ void check(Style style, int rate, const Audio& input) {
             require(v >= minimum[p] && v <= maximum[p], name + ": invalid " + label(spec, p));
         }
         require(preset.value[Bypass] == 0, name + ": bypass is on");
+        require(preset.value[TextureLevel] == 0, name + ": texture must be opt-in");
         engine.reset();
         const auto sound = run(input, preset.value, 512);
         require(rmsDifference(sound, silence) > .001, name + ": silent output");

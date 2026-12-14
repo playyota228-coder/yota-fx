@@ -1,187 +1,197 @@
 #pragma once
-#include "Styles.hpp"
+#include "Samples.hpp"
 
 namespace yota {
 
-// All noise, grains and percussion are generated locally. Each instance owns
-// its random streams so that resetting a project also resets its soundscape.
+// Playback only. Randomness changes timing and placement, never the waveform.
 class Texture {
     using Pair = std::array<float, 2>;
-    struct Grain {
-        float phase = 0, step = 0, glide = 0;
-        float tail = 0, fade = 0, decay = 0, attack = 0, pan = 0;
+    static float tame(float x) {
+        const float excess = std::abs(x)-.12f;
+        return excess > 0 ? std::copysign(.12f+excess/(1.f+10.f*excess), x) : x;
+    }
+    struct Clip {
+        Sample pcm{};
+        float gain = 0;
+
+        void load(Sample s, float target, float eventsPerSecond) {
+            pcm = s;
+            double energy = 0;
+            for (std::size_t i = 0; i < pcm.size; ++i) {
+                const double x = pcm.data[i] / 32768.;
+                energy += x*x;
+            }
+            // Calibrate once for each recording's crest factor and event rate.
+            const double power = energy * eventsPerSecond / sampleRatePCM;
+            gain = power > 1.e-12 ? std::min(4.f, target / float(std::sqrt(power))) : 0.f;
+            // Sparse vinyl pops and bright transients lose more energy to
+            // peak control and interpolation. Estimate it at 2x before play.
+            for (int pass = 0; pass < 2 && gain > 0; ++pass) {
+                double sum = 0;
+                float previous = 0;
+                for (std::size_t i = 0; i < pcm.size; ++i) {
+                    const float x = gain * pcm.data[i] / 32768.f;
+                    const float a = tame(x), b = tame(.5f*(x+previous));
+                    sum += a*a + b*b;
+                    previous = x;
+                }
+                const float rms = float(std::sqrt(sum*eventsPerSecond/(2*sampleRatePCM)));
+                if (rms < 1.e-6f || std::abs(rms-target) < .0005f) break;
+                gain = std::min(4.f, gain*target/rms);
+            }
+        }
     };
+
+    struct Voice {
+        Sample pcm{};
+        double position = 0, step = 0, offset = 0;
+        float gain = 0, pan = 0, drift = 0, attack = 0, release = 0;
+        int age = 0, duration = 0;
+
+        void mix(Pair& out) {
+            const float fade = std::min({1.f, age*attack, (duration-1-age)*release});
+            const float volume = gain * fade*fade * (3-2*fade);
+            const float x = pcm.read(position);
+            const float side = (pan + drift*age)*x + (offset > 0 ? .22f*pcm.read(position-offset) : 0.f);
+            out[0] += volume * (x-side);
+            out[1] += volume * (x+side);
+            position += step;
+            ++age;
+        }
+    };
+
+    struct Ambience {
+        float speed, pitchRange, spacing, jitter, width, delayMs;
+    };
+    static constexpr Ambience ambience(Style style) {
+        switch (style) {
+        case Aero:  return {1.03f,.08f, .89f,.13f,.41f,11};
+        case Dream: return { .94f,.035f,.77f,.08f,.34f,21};
+        case Weird: return {1.00f,.11f,1.01f,.22f,.50f, 7};
+        default:    return { .97f,.025f,.91f,.07f,.22f,15}; // Vapor
+        }
+    }
+
     Style kind = Aero;
+    Clip main{}, hat{};
+    std::array<Voice, 16> voices{};
+    int active = 0, countdown = 0, lastStep = -1;
+    uint32_t seed = 0, events = 0;
     float rate = 48000, level = 0, slew = 0;
-    float lo = 0, hi = 0, norm = 1, brightness = 0, hit = 0, pan = 0;
-    Pair low{}, high{}, held{};
-    double time = 0;
-    uint32_t events = 0x714d41u, noise = 0x394ad73u;
-    int countdown = 0, hold = 0, index = 0, interval = 1;
-    std::array<Grain, 6> grains{};
+    bool loaded = false;
 
-    static float random01(uint32_t& seed) {
-        seed ^= seed << 13;
-        seed ^= seed >> 17;
-        seed ^= seed << 5;
-        return float(seed >> 8) * (1.f / 16777216.f);
+    float variation() {
+        seed = 1664525u*seed + 1013904223u;
+        return float(seed >> 8) / 8388608.f - 1.f;
     }
-    float random() { return random01(events); }
-    float white() { return 2.f * random01(noise) - 1.f; }
-    static float sine(float phase) { return std::sin(6.2831853f * phase); }
-    float pole(float hz) const { return 1.f - std::exp(-6.2831853f * hz / rate); }
-
-    // Normalize the difference of two one-pole filters driven by the same
-    // uniform noise. This keeps the bed at a similar level across sample rates.
-    void band(float lower, float upper) {
-        lo = pole(lower);
-        hi = pole(upper);
-        norm = std::sqrt(3.f / (hi / (2 - hi) + lo / (2 - lo)
-                              - 2 * hi * lo / (hi + lo - hi * lo)));
+    void start(const Clip& clip, float speed, float velocity, float pan, float spreadMs = 0) {
+        if (clip.gain <= 0 || active == int(voices.size())) return;
+        auto& v = voices[active++];
+        v = {};
+        v.pcm = clip.pcm;
+        v.step = double(sampleRatePCM) * speed / rate;
+        v.duration = std::max(1, int(double(v.pcm.size) / v.step));
+        v.gain = velocity * clip.gain;
+        v.pan = pan;
+        v.offset = spreadMs * (.001 * sampleRatePCM);
+        if (spreadMs > 0) {
+            v.drift = -2.f*pan / v.duration;
+            v.attack = 1.f / (.006f*rate);
+            v.release = 1.f / (.055f*rate);
+        } else {
+            v.attack = 1.f / (.0002f*rate);
+            v.release = 1.f / (.007f*rate);
+        }
     }
-    Pair bed() {
-        const float mid = white();
-        Pair out{};
-        for (int j = 0; j < 2; ++j) {
-            const float x = .6f * mid + .8f * white();
-            low[j] += lo * (x - low[j]);
-            high[j] += hi * (x - high[j]);
-            out[j] = norm * (high[j] - low[j]);
-        }
-        return out;
+    void scatter() {
+        if (countdown-- > 0) return;
+        const auto a = ambience(kind);
+        const float speed = a.speed + a.pitchRange * variation();
+        const float pan = (events++ & 1 ? -a.width : a.width) * (1 + .18f*variation());
+        start(main, speed, 1.f + .07f*variation(), pan, a.delayMs);
+        const auto span = double(main.pcm.size)*rate / (sampleRatePCM*speed);
+        countdown = int(span * (a.spacing + a.jitter*variation()));
     }
-    void scatter(Pair& out, bool water) {
-        if (--countdown <= 0) {
-            // Bubbles rise in pitch as they collapse. Dust uses slower
-            // attacks with a smaller, randomly directed pitch drift.
-            Grain& g = grains[index];
-            index = (index + 1) % int(grains.size());
-            const float size = random();
-            const float freq = water ? 430 + 1370 * size * size : 2250 + 3700 * size;
-            g.step = std::min(.32f, freq / rate);
-            g.glide = water ? .46f : .09f * (random() - .5f);
-            g.phase = 0;
-            g.fade = g.tail = 1;
-            g.attack = std::exp(-1.f / (rate * (water ? .0016f : .015f)));
-            g.decay = std::exp(-1.f / (rate * (water ? .038f - .02f * size : .069f)));
-            g.pan = random() * 1.3f - .65f;
-            countdown = int(rate * (.028f + random() * (water ? .112f : .083f)));
+    void drums(double beat) {
+        // Eight subdivisions per quarter. Never retrigger a hit half way
+        // through a subdivision after a host seek or a silent passage.
+        const double slot = (beat-std::floor(beat/4.)*4.)*8.;
+        const int step = int(slot) & 31;
+        if (step == lastStep) return;
+        lastStep = step;
+        if (slot-std::floor(slot) > .02) return;
+        if (kind == Synth) {
+            if (step == 8 || step == 24)
+                start(main, step == 8 ? 1.f : .985f, step == 8 ? 1.f : .96f, 0);
+            return;
         }
-        float air = 0;
-        Pair tones{};
-        for (auto& g : grains) {
-            if (g.tail < .0001f) continue;
-            g.tail *= g.decay;
-            g.fade = g.fade > .000001f ? g.fade * g.attack : 0.f;
-            g.phase += g.step * (1.f + g.glide * (1.f - g.tail));
-            if (g.phase >= 1.f) g.phase -= 1.f;
-            const float amp = g.tail - g.fade;
-            const float tone = amp * sine(g.phase);
-            tones[0] += tone * (1 - g.pan);
-            tones[1] += tone * (1 + g.pan);
-            air += amp;
+        // Two accented snares, ghost notes, a closing roll and offset hats.
+        constexpr int snare[32]{
+            0,0,0,0, 0,0,26,0, 100,0,0,0, 0,0,43,32,
+            0,0,0,0, 0,0,31,0,  95,0,0,0, 56,35,47,64
+        };
+        constexpr int hats[32]{
+            85,0,40,0, 73,0,0,0, 54,0,47,0, 81,0,0,34,
+            76,0,0,0,  89,0,43,0, 46,0,0,0, 71,0,0,0
+        };
+        if (snare[step]) {
+            const float speed = 1.f+.045f*variation();
+            start(main, speed, .01f*snare[step], .13f*variation());
         }
-        const float wash = water ? .010f + .022f * air : .017f + .010f * air;
-        for (int j = 0; j < 2; ++j)
-            out[j] = wash * out[j] + (water ? .089f : .046f) * tones[j];
+        if (hats[step]) {
+            const float speed = 1.f+.08f*variation();
+            start(hat, speed, .01f*hats[step], .3f*variation());
+        }
     }
 
 public:
-    void reset(Style style, float sampleRate) {
-        *this = Texture{};
+    void prepare(Style style) {
+        if (loaded && kind == style) return;
         kind = style;
-        if (std::isfinite(sampleRate)) rate = std::clamp(sampleRate, 8000.f, 768000.f);
-        slew = pole(55);
-        switch (kind) {
-        case Aero: band(680, 5100); break;
-        case Dream: band(1450, 4350); break;
-        case Weird: band(420, 9200); break;
-        case Synth: band(80, 570); break;
-        case Breaks: band(1100, 7700); break;
-        case Vapor: band(85, 1650); break;
-        default: break;
+        loaded = true;
+        const Sample s = sample(103, style);
+        hat = {};
+        if (style == Synth) main.load(s, .021f, 1.f);
+        else if (style == Breaks) {
+            main.load(s, .017f, 1.8f);
+            hat.load(sample(104, style), .011f, 2.8f);
+        } else {
+            const auto a = ambience(style);
+            const float frequency = s.size ? sampleRatePCM*a.speed/(float(s.size)*a.spacing) : 0;
+            main.load(s, .019f, frequency);
         }
     }
 
+    void reset(Style style, float sampleRate) {
+        if (!loaded || style != kind) prepare(style);
+        rate = std::isfinite(sampleRate) ? std::clamp(sampleRate, 8000.f, 768000.f) : 48000.f;
+        slew = 1 - std::exp(-1.f/(.002f*rate));
+        level = 0;
+        seed = 0x714d41u;
+        events = 0;
+        countdown = active = 0;
+        lastStep = -1;
+    }
     Pair next(float envelope, double beatPhase) {
-        if (!(envelope > 1e-10f) || !std::isfinite(envelope)) {
+        if (!(envelope > 1.e-7f) || !std::isfinite(envelope)) {
             level = 0;
+            active = countdown = 0;
+            lastStep = -1;
             return {};
         }
         const float env = std::min(envelope, 1.f);
-        level += slew * (1.6f * env / (.18f + env) - level);
-        time += 1. / rate;
-        // Wrap on a whole number of rotations or TV modulation cycles.
-        const double cycle = kind == Vapor ? 1.8 : 10.;
-        if (time >= cycle) time -= cycle;
-        const float seconds = float(time);
-        Pair out = bed();
-        switch (kind) {
-        case Aero:
-        case Dream:
-            scatter(out, kind == Aero);
-            break;
-        case Weird: {
-            // Irregular bursts of coarse static with a faint frame-rate buzz.
-            if (--countdown <= 0) {
-                brightness = .015f + .020f * random();
-                interval = 1 + int(rate * (.00007f + .00053f * random()));
-                countdown = int(rate * (.018f + .17f * random()));
-            }
-            if (--hold <= 0) { held = {white(),white()}; hold = interval; }
-            hit += slew * (brightness - hit);
-            const float gate = 1.f + .24f * sine(50 * seconds) + .17f * sine(2.7f * seconds);
-            for (int j = 0; j < 2; ++j)
-                out[j] = hit * gate * (out[j] + 1.07f * held[j]);
-            break;
+        level += slew * (1.35f*env/(.09f+env) - level);
+        if (kind == Synth || kind == Breaks) {
+            if (std::isfinite(beatPhase)) drums(beatPhase);
+        } else if (main.gain > 0) scatter();
+        Pair out{};
+        for (int i = 0; i < active;) {
+            auto& v = voices[i];
+            v.mix(out);
+            if (v.age >= v.duration) v = voices[--active];
+            else ++i;
         }
-        case Synth: {
-            // Rounded eighth-note pulses from filtered noise, without a root note.
-            const double eighth = beatPhase * 2;
-            const float x = float(eighth - std::floor(eighth));
-            const float pulse = x * (1 - x) * (1 - x) * (1 - x) * 9.48f;
-            const float amp = .006f + pulse * (.043f + .009f * sine(float(beatPhase) + .25f));
-            for (int j = 0; j < 2; ++j) out[j] *= amp;
-            break;
-        }
-        case Breaks: {
-            constexpr float accents[16]{1,.4f,.7f,.52f, .96f,.42f,.77f,.6f,
-                                         .82f,.53f,.9f,.42f, 1,.72f,.61f,.87f};
-            const double slot = 4 * beatPhase;
-            const int step = int(slot) & 15;
-            const float x = float(slot - std::floor(slot));
-            const float pos = (step == 7 || step >= 14) ? x * 2 - std::floor(x * 2) : x;
-            const float decay = 1.f - pos;
-            const float amp = accents[step] * std::min(pos * 68, 1.f) * decay * decay * decay;
-            const float tick = sine((step % 2 ? 86.f : 45.f) * pos / (1 + pos * 4));
-            const float side = step % 2 ? .24f : -.24f;
-            for (int j = 0; j < 2; ++j)
-                out[j] = amp * (.102f * out[j] + .088f * tick) * (1 + (j ? side : -side));
-            break;
-        }
-        case Vapor: {
-            // A record turns at 33 1/3 rpm. Short splashes of surface noise
-            // and individual signed impulses sit above the slower swish.
-            if (--countdown <= 0) {
-                hit = .065f + .14f * random();
-                pan = .57f * (2 * random() - 1);
-                brightness = white();
-                countdown = int(rate * (.008f + .19f * random()));
-            }
-            const float hiss = .026f + .004f * sine(float(time) / 1.8f);
-            const float click = hit * (.6f * white() + brightness);
-            out[0] = hiss * out[0] + click * (1 - pan);
-            out[1] = hiss * out[1] + click * (1 + pan);
-            hit = hit > .00001f ? hit * (1.f - 1600.f / rate) : 0;
-            brightness = std::abs(brightness) > .00001f ? brightness * .8f : 0.f;
-            break;
-        }
-        default: return {};
-        }
-        for (auto& sample : out) {
-            const float x = sample * level;
-            sample = x / std::sqrt(1.f + 34.f * x * x);
-        }
+        for (float& x : out) x = tame(x*level);
         return out;
     }
 };

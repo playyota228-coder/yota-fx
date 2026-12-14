@@ -129,7 +129,7 @@ class Editor final : public UI {
                 const int y=GET_Y_LPARAM(lp);
                 const float dy=float(lastY-y)/factor; lastY=y;
                 if(dy!=0) clicks.tick(yota::Style(YOTA_INDEX),false);
-                change(drag,values[drag]+dy*(yota::high(drag)-yota::low(drag))/((wp&MK_SHIFT)?1800:180));
+                if(dy!=0) change(drag,values[drag]+dy*(yota::high(drag)-yota::low(drag))/((wp&MK_SHIFT)?1800:180));
             }
             SetCursor(LoadCursor(nullptr,(drag>=0 || yota::knobParam(i))?IDC_SIZENS:i>=0?IDC_HAND:IDC_ARROW));
             return 0;
@@ -161,7 +161,9 @@ public:
     }
     void parameterChanged(uint32_t i,float value) override {
         if(i>=values.size()) return;
-        values[i]=yota::limit(i,value);
+        const float next=yota::limit(i,value);
+        if(values[i]==next) return;
+        values[i]=next;
         for(int p=0;p<yota::presetCount;++p) {
             bool equal=true;
             for(int j=0;j<yota::params;++j) if(j!=yota::Bypass)
@@ -174,7 +176,10 @@ public:
         UI::onResize(ev);
         if(child) {
             factor=std::max(.1f,float(ev.size.getWidth())/yota::width);
-            MoveWindow(child,0,0,ev.size.getWidth(),ev.size.getHeight(),TRUE);
+            RECT client{};
+            GetClientRect(child,&client);
+            if(int(ev.size.getWidth())!=client.right || int(ev.size.getHeight())!=client.bottom)
+                MoveWindow(child,0,0,ev.size.getWidth(),ev.size.getHeight(),TRUE);
         }
     }
 };

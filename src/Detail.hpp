@@ -7,7 +7,7 @@ namespace yota {
 
 struct Detail { const char* name; const char* unit; float lo, hi; };
 
-// Automation is always 0..100, with the original sound at the centre.
+// Automation is always 0..100.
 // Division is in quarter notes, Grid is the note denominator.
 inline constexpr Detail details[count][6] = {
     {{"Rate","Hz",.04f,.80f}, {"Depth","ms",.2f,6}, {"Delay L","ms",12,234},

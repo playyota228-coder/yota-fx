@@ -2,6 +2,8 @@
 #include "Styles.hpp"
 #include "Detail.hpp"
 #include "Texture.hpp"
+#include "Pitch.hpp"
+#include "Room.hpp"
 #include <vector>
 
 namespace yota {
@@ -27,43 +29,11 @@ public:
     }
 };
 
-// Four different delays with an orthogonal feedback matrix. Loss in each loop
-// controls the decay independently of the dry/wet blend.
-class Room {
-    struct Line {
-        std::vector<float> samples;
-        size_t pos=0;
-        float lp=0;
-    };
-    Line lines[4];
-public:
-    void prepare(float rate, bool large) {
-        constexpr float ms[]{37.1f,43.7f,53.1f,61.7f};
-        for(int i=0;i<4;++i)
-            lines[i].samples.resize(size_t(ms[i]*rate*(large ? .0016f : .00065f))|1);
-        clear();
-    }
-    void clear() {
-        for(auto& l:lines) { std::fill(l.samples.begin(),l.samples.end(),0.f); l.pos=0; l.lp=0; }
-    }
-    Stereo process(Stereo in,float feedback,float hf) {
-        float z[4], sum=0;
-        for(int i=0;i<4;++i) {
-            auto& l=lines[i]; z[i]=filter(l.lp,l.samples[l.pos],hf); sum+=z[i];
-        }
-        for(int i=0;i<4;++i) {
-            auto& l=lines[i];
-            l.samples[l.pos]=.47f*in[i&1]*(i==3?-1.f:1.f) + feedback*(.5f*sum-z[i]);
-            if(++l.pos==l.samples.size()) l.pos=0;
-        }
-        return {z[0]+z[2],z[1]-z[3]};
-    }
-};
-
 class Engine {
     const Style type;
     float rate=48000, glide=0;
-    double t=0, grain=0, clock=0, phase=0, flutterPhase=0;
+    PitchShifter shifter;
+    double t=0, clock=0, phase=0, flutterPhase=0;
     // Crossfade stationary echo taps. Finish each fade before accepting the
     // next value, even when a host is sending rapid division changes.
     struct EchoTap {
@@ -87,7 +57,7 @@ class Engine {
     bool first=true;
     History source, echo;
     Room room;
-    Stereo tone{}, lowpass{}, held{}, bass{}, treble{};
+    Stereo glassTone{}, color{}, band{}, tone{}, lowpass{}, held{}, bass{}, treble{};
     float envelope=0, textureEnvelope=0;
     Texture texture;
     int hold=0;
@@ -95,12 +65,13 @@ class Engine {
     float cutoff(float hz) const {return 1.f-std::exp(-float(tau)*hz/rate);}
     float detail(int knob) const {return plain(type,knob,smooth[D1+knob]);}
 
-    // Read two overlapping grains whose delay increases at 1 - playback rate.
-    float pitched(int ch,float span,float lag) const {
-        const float weight=.5f-.5f*wave(grain+.25);
-        const float a=source.tap(ch,lag+span*float(grain));
-        const float b=source.tap(ch,lag+span*float(fract(grain+.5)));
-        return weight*a+(1.f-weight)*b;
+    // Two staggered reverse windows read the preceding phrase at normal
+    // speed. The weights sum to unity, including at the wrap of either head.
+    float reverse(int ch, double progress, float size) const {
+        const float x=float(fract(progress)), y=float(fract(progress+.5));
+        const float w=2*std::min(x,1-x);
+        const float a=w*w*(3-2*w);
+        return a*source.tap(ch,1+2*x*size)+(1-a)*source.tap(ch,1+2*y*size);
     }
 
     Stereo slices(Stereo in, float a,float b,float c,double beat) {
@@ -123,12 +94,16 @@ class Engine {
         if (slice.index!=index) {
             slice.index=index;
             constexpr int order[]{0,10,5,2,14,7,12,3,9,6,1,13,11,4,8,15};
-            const int step=(index+16+3*(int(detail(1))-5))%16;
+            // Rotate the fill across four bars but leave the downbeat intact.
+            const int bar=int(clock)/4;
+            const int step=(index+16+3*(int(detail(1))-5)+5*bar)%16;
             // 11 is coprime with every selectable history length (1..7).
             slice.back=1+(step*11)%int(detail(4));
             slice.reverse=((step*11+3)%16)<16*c;
-            slice.division=b>.75f ? 4 : b>.35f ? 2 : 1;
-            slice.active=index%16!=0 && a*16.f>=order[step] && elapsed+1>=base*(slice.back+1);
+            const float accent=float((7*step+3*bar)%16)/16;
+            slice.division=b>.73f && accent<b-.36f ? 4 : accent<b*.78f ? 2 : 1;
+            const bool anchor=index%(slice.grid*4)==0 || (index%slice.grid==0 && a<.85f);
+            slice.active=!anchor && a>0 && a*16.f>=order[step] && elapsed+1>=base*(slice.back+1);
         }
         if (!slice.active) return in;
         const double length=unit/slice.division;
@@ -138,7 +113,8 @@ class Engine {
         const double offset=std::max(length,previous)+unit*progress-position;
         const float delay=float(slice.reverse ? offset-length+2*position+1 : offset);
         const float edge=float(std::min(position,length-position));
-        const float fade=std::min(1.f,edge/(rate*.001f*detail(3)));
+        const float u=std::min(1.f,edge/(rate*.001f*detail(3)));
+        const float fade=u*u*(3-2*u);
         const float pan=detail(5)*(odd ? -.01f : .01f);
         for(int ch=0;ch<2;++ch) {
             const float cut=source.tap(ch,delay)*std::sqrt(1+(ch ? pan : -pan));
@@ -157,20 +133,21 @@ public:
         source.prepare(size_t(rate*(type==Breaks ? 8.f : .45f))+8);
         echo.prepare(type==Synth ? size_t(rate*3.f)+8 : type==Aero ? size_t(rate*.34f)+8 : 8);
         room.prepare(rate,type==Dream);
+        texture.prepare(type);
         reset();
     }
     void reset() {
         source.clear(); echo.clear(); room.clear();
-        t=grain=clock=phase=flutterPhase=0; first=true; elapsed=hold=0;
+        shifter.reset(); t=clock=phase=flutterPhase=0; first=true; elapsed=hold=0;
         taps={}; slice={};
-        tone={}; lowpass={}; held={}; bass={}; treble={}; envelope=textureEnvelope=0;
+        glassTone={}; color={}; band={}; tone={}; lowpass={}; held={}; bass={}; treble={}; envelope=textureEnvelope=0;
         texture.reset(type,rate);
     }
     // beatPosition is in quarter notes. A negative value means a free-running clock.
     void process(const float* const* inputs,float* const* outputs,uint32_t frames,
                  const Values& target,double bpm,double beatPosition=-1) {
         const double beat=rate*60./(std::isfinite(bpm) && bpm>=30 && bpm<=500 ? bpm : 120.);
-        if(beatPosition>=0 && std::isfinite(beatPosition)) clock=std::fmod(beatPosition,4.);
+        if(beatPosition>=0 && std::isfinite(beatPosition)) clock=std::fmod(beatPosition,16.);
         if(first) {smooth=target; first=false;}
         Stereo delay{};
         if (type==Synth) delay.fill(float(beat*plain(Synth,0,target[D1])));
@@ -188,17 +165,23 @@ public:
             case Aero: {
                 const float depth=detail(1)*.001f*a, feedback=detail(4)*.01f*b;
                 const float spread=detail(5)*.01f;
+                // A clear first attack followed by a high, octave-up
+                // reflection. Keep the octave out of the feedback loop.
+                const auto glass=shifter.read(source,rate,2.f,.058f*rate,.006f*rate,.011f*rate);
                 for(int j=0;j<2;++j) {
-                    const float bright=in[j]-filter(tone[j],in[j],cutoff(3600));
-                    const float chorus=source.tap(j,rate*(.012f+depth*wave(phase+j*spread)));
+                    const float bright=in[j]-filter(tone[j],in[j],cutoff(3100));
+                    const float chorus=source.tap(j,rate*(.016f+depth*wave(phase+j*spread)));
                     const float drop=taps[j].read(echo,1-j,delay[j],50.f/rate);
-                    send[j]=in[j]+drop*feedback;
-                    wet[j]=in[j]*(1-.29f*a)+.5f*a*chorus+.7f*b*drop+.78f*c*bright;
+                    const float high=glass[j]-filter(color[j],glass[j],cutoff(560));
+                    const float upper=filter(glassTone[j],high,cutoff(4150));
+                    const float stream=in[j]-filter(band[j],in[j],cutoff(330));
+                    send[j]=.82f*stream+.34f*a*upper+feedback*filter(lowpass[j],drop,cutoff(7400));
+                    wet[j]=in[j]*(1-.19f*a)+a*(.31f*chorus+.35f*upper)+.85f*b*drop+.65f*c*bright;
                 }
                 phase=fract(phase+detail(0)/rate);
                 echo.push(send);
-                auto shimmer=room.process(wet,.42f+.31f*c,cutoff(11000));
-                for(int j=0;j<2;++j) wet[j]=.87f*wet[j]+.45f*c*shimmer[j];
+                auto shimmer=room.process(wet,.43f+.39f*c,cutoff(10600));
+                for(int j=0;j<2;++j) wet[j]=.91f*wet[j]+.52f*c*shimmer[j];
                 break;
             }
             case Dream: {
@@ -219,21 +202,23 @@ public:
             }
             case Weird: {
                 const float span=detail(0)*.001f*rate;
-                const float ratio=(.98f-.16f*b)*std::exp2(detail(1)/12.f);
-                grain=fract(grain+(1.-ratio)/span);
+                const float ratio=std::exp2(detail(1)/12.f);
+                const float ghostLag=rate*detail(2)*.001f;
+                const auto shadow=shifter.read(source,rate,ratio,span,ghostLag+.017f*rate,ghostLag);
                 const bool capture=--hold<=0;
                 if(capture) hold=1+int(c*c*rate*.001f*detail(5));
                 const float wobble=wave(phase+.13*wave(t*2.73))+.29f*wave(t*3.07);
                 phase=fract(phase+detail(3)/rate);
-                const float bendLag=detail(4)*.001f+.014f*a*wobble;
-                const float ghostLag=detail(2)*.001f;
-                const float quant=std::exp2(15.f-10.f*c);
+                const float bendLag=detail(4)*.001f+.009f*a*wobble;
+                const float quant=std::exp2(15.f-9.f*c);
                 for(int j=0;j<2;++j) {
                     const float bent=source.tap(j,rate*bendLag);
-                    const float ghost=pitched(1-j,span,rate*(ghostLag+.017f*j));
-                    const float x=(1-.6f*a)*in[j]+a*.82f*bent+.69f*b*ghost;
+                    const float backwards=reverse(1-j,t*5+j*.075,.20f*rate);
+                    const float reflection=filter(tone[j],.65f*shadow[1-j]+.62f*backwards,cutoff(3300));
+                    const float x=(1-.81f*a)*in[j]+a*.92f*bent+.94f*b*reflection;
                     if(capture) held[j]=std::round(x*quant)/quant;
-                    wet[j]=x+c*(held[j]-x);
+                    const float coarse=filter(lowpass[j],held[j],cutoff(11200-7100*c));
+                    wet[j]=x+c*c*(coarse-x);
                 }
                 break;
             }
@@ -241,14 +226,26 @@ public:
                 const float gain=1.f+a*a*7.f;
                 const float drive=gain*std::exp2(detail(5)/6.0205999f);
                 const float depth=detail(4)*.001f*b, feedback=detail(1)*.01f*c;
+                const float compensation=.25f/std::pow(gain,.67f);
                 const float damping=cutoff(detail(2));
+                // Ease into the next beat and open on the offbeat. Keep the
+                // quarter-note envelope continuous over the transport wrap.
+                const float beatPhase=float(fract(clock));
+                const float lift=std::min(1.f,std::min(beatPhase/.57f,(1-beatPhase)/.09f));
+                const float pump=1.f-.73f*c*(1-lift*lift*(3-2*lift));
                 for(int j=0;j<2;++j) {
                     const float voice=source.tap(j,rate*(.017f+depth*wave(phase+.5*j)));
-                    const float harmonics=std::tanh(in[j]*drive)/std::sqrt(gain);
+                    const float second=source.tap(1-j,rate*(.026f+.57f*depth*wave(t*.23-.5*j)));
+                    // Midpoint and end-point drive, followed by a [1 2 1] low pass.
+                    const float half=std::tanh(.5f*(color[j]+in[j])*drive);
+                    const float full=std::tanh(in[j]*drive);
+                    const float harmonics=compensation*(held[j]+2*half+full);
+                    held[j]=full; color[j]=in[j];
                     const float tap=taps[j].read(echo,1-j,delay[j],50.f/rate);
                     const float repeat=filter(lowpass[j],tap,damping);
-                    send[j]=harmonics+feedback*repeat;
-                    wet[j]=(.88f-.24f*b)*harmonics+.55f*b*voice+.76f*c*repeat;
+                    send[j]=harmonics-filter(band[j],harmonics,cutoff(200))+feedback*repeat;
+                    const float wide=b*(.48f*voice+.25f*second);
+                    wet[j]=pump*((.97f-.21f*b)*harmonics+wide+.84f*c*repeat);
                 }
                 phase=fract(phase+detail(3)/rate);
                 echo.push(send);
@@ -258,14 +255,14 @@ public:
             case Vapor: {
                 const float ratio=std::exp2(detail(1)/1200.f-a);
                 const float span=rate*.001f*detail(0);
-                grain=fract(grain+(1.-ratio)/span);
                 const float wow=detail(3)*.001f*wave(phase);
                 const float saturation=1+.01f*detail(5)*c;
+                const float lag=rate*(.008f+b*(wow+.00022f*wave(flutterPhase)));
+                const auto tape=shifter.read(source,rate,ratio,span,lag,lag);
                 for(int j=0;j<2;++j) {
-                    const float flutter=wow+.00047f*wave(flutterPhase+.06*j);
-                    const float tape=pitched(j,span,rate*(.008f+b*flutter));
-                    const float soft=filter(tone[j],tape,cutoff(1800+11500*(1-c)*(1-c)));
-                    wet[j]=std::tanh(soft*saturation)*(1-.24f*c);
+                    const float soft=filter(tone[j],tape[j],cutoff(1550+11300*(1-c)*(1-c)));
+                    const float body=filter(color[j],soft,cutoff(390));
+                    wet[j]=std::tanh((soft+.19f*c*body)*saturation)*(1-.35f*c);
                 }
                 phase=fract(phase+detail(2)/rate);
                 flutterPhase=fract(flutterPhase+detail(4)/rate);
@@ -281,7 +278,7 @@ public:
             filter(envelope,peak,1-std::exp(-1000.f/(rate*ms)));
             const float duck=1.f/(1.f+smooth[Duck]*.075f*envelope);
             filter(textureEnvelope,peak,1-std::exp(-1.f/(rate*(peak>textureEnvelope?.003f:.25f))));
-            const Stereo layer=texture.next(textureEnvelope,clock);
+            const Stereo layer=smooth[TextureLevel]>0.f ? texture.next(textureEnvelope,fract(clock*.25)*4.) : Stereo{};
             const float hp=cutoff(std::max(10.f,smooth[LowCut]));
             const float lp=cutoff(smooth[HighCut]);
             for(int j=0;j<2;++j) {
@@ -301,7 +298,7 @@ public:
                 outputs[j][f]=bypass==1 ? in[j] : x+bypass*(in[j]-x);
             }
             t+=1./rate; if(t>=100) t-=100;
-            clock+=1./beat; if(clock>=4.) clock-=4.;
+            clock+=1./beat; if(clock>=16.) clock-=16.;
             ++elapsed;
         }
     }

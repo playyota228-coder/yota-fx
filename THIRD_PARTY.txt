@@ -1,4 +1,28 @@
-Yota FX / Third-party software notices
+Yota FX / Third-party notices
+
+Audio samples / Creative Commons CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Frutiger Aero / kijjaz / running water bubbles-02.aif
+https://freesound.org/people/kijjaz/sounds/16740/
+Dreamcore / monte32 / Wind_Chime_Monte_00.wav
+https://freesound.org/people/monte32/sounds/361427/
+Weirdcore / knufds / Ringtone: 1960s office phone
+https://freesound.org/people/knufds/sounds/345805/
+Synthwave / Michael Fischer (Technopolis) / TR-808 Sound Sample Set, CP.WAV
+https://github.com/tidalcycles/sounds-tr808-fischer
+Breakcore / Versilian Studios and Karoryfer Samples / Virtuosity Drums
+Snare and closed hi-hat performed by Austin McMahon
+https://github.com/sfzinstruments/virtuosity_drums
+Vaporwave / OwlStorm (Ashe Kirk, Owlish Media) / Vinyl Record Crackle Loop
+https://freesound.org/people/OwlStorm/sounds/371583/
+Knob click / Kenney / 51 UI sound effects, click5.wav
+https://opengameart.org/node/12394
+
+Recordings were trimmed, normalized, faded and converted to mono 24 kHz
+16-bit PCM. The phone bell excerpt was also reversed and slowed to 0.535x.
+
+Third-party software notices
 
 DISTRHO Plugin Framework, including DGL and travesty
 https://github.com/DISTRHO/DPF/tree/4238e1c7f0351bbe488d79f0899c540543ac7583

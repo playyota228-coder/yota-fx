@@ -13,7 +13,7 @@ public:
     const char* getMaker() const override { return "Yota FX"; }
     const char* getHomePage() const override { return "https://github.com/playyota228-coder/yota-fx"; }
     const char* getLicense() const override { return "Copyright 2026 playyota228-coder"; }
-    uint32_t getVersion() const override { return d_version(0,1,0); }
+    uint32_t getVersion() const override { return d_version(0,2,0); }
     void initAudioPort(bool input,uint32_t index,AudioPort& port) override {
         port.groupId=kPortGroupStereo;
         Plugin::initAudioPort(input,index,port);
