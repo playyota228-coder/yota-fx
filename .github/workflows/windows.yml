@@ -47,4 +47,7 @@ jobs:
             build/bin/*.vst3/**
             out/
             README.md
+            README.en.md
+            docs/CONTROLS.md
+            docs/CONTROLS.en.md
             THIRD_PARTY.txt

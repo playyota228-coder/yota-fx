@@ -1,5 +1,9 @@
 # Yota FX 0.2.0
 
+**Русский** · [English](README.en.md)
+
+Six stereo VST3 effects for FL Studio on Windows x64, with 48 presets and optional recorded textures. [English installation and listening guide →](README.en.md)
+
 Шесть стереоэффектов для микшера FL Studio под Windows x64. В каждом VST3 есть восемь пресетов, три страницы управления и встроенные сэмплы с отдельной регулировкой громкости.
 
 **[Скачать Yota FX для Windows](https://github.com/playyota228-coder/yota-fx/raw/refs/heads/main/downloads/Yota-FX-Windows-x64.zip)** · [Послушать сравнение, WAV, 28 секунд](https://github.com/playyota228-coder/yota-fx/raw/refs/heads/main/docs/preview.wav) · [Разобрать все настройки](docs/CONTROLS.md)

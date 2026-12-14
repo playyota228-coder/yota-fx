@@ -1,5 +1,7 @@
 # Yota FX · Настройка DETAIL
 
+**Русский** · [English](CONTROLS.en.md)
+
 [Frutiger Aero](#frutiger-aero) · [Dreamcore](#dreamcore) · [Weirdcore](#weirdcore) · [Synthwave](#synthwave) · [Breakcore](#breakcore) · [Vaporwave](#vaporwave)
 
 Выберите один из восьми пресетов эффекта и зациклите два такта. На **MAIN** поднимите нужную ручку, затем на **DETAIL** настройте характер её звучания. Например, при `Echo` 0% в Synthwave вы не услышите смену `Division`. Для настройки удобно временно поднять `Mix` до 100%, затем вернуть исходный сигнал по вкусу и выровнять громкость ручкой `Output`.
