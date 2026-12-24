@@ -1,65 +1,55 @@
-# Yota FX 0.2.0
+# Yota Haze 1.0
 
 **Русский** · [English](README.en.md)
 
-Six stereo VST3 effects for FL Studio on Windows x64, with 48 presets and optional recorded textures. [English installation and listening guide →](README.en.md)
+Один VST3-эффект для мастер-канала FL Studio под Windows x64. Делает весь трек похожим на старую кассету и уводит его в большое пространство: плавание плёнки, тёплое насыщение, треск пыли, большой ревер со свечением и ленточное эхо в темп проекта.
 
-Шесть стереоэффектов для микшера FL Studio под Windows x64. В каждом VST3 есть восемь пресетов, три страницы управления и встроенные сэмплы с отдельной регулировкой громкости.
+**[Скачать Yota Haze для Windows](https://github.com/playyota228-coder/yota-fx/raw/refs/heads/main/downloads/Yota-Haze-Windows-x64.zip)** · [Послушать «было | стало», MP3, 82 секунды](https://github.com/playyota228-coder/yota-fx/raw/refs/heads/main/docs/before-after.mp3)
 
-**[Скачать Yota FX для Windows](https://github.com/playyota228-coder/yota-fx/raw/refs/heads/main/downloads/Yota-FX-Windows-x64.zip)** · [Послушать сравнение, WAV, 28 секунд](https://github.com/playyota228-coder/yota-fx/raw/refs/heads/main/docs/preview.wav) · [Разобрать все настройки](docs/CONTROLS.md)
+![Панель Yota Haze](docs/panel.png)
 
-| | |
-|---|---|
-| ![Frutiger Aero](docs/panels/aero.png) | ![Dreamcore](docs/panels/dream.png) |
-| **Frutiger Aero** добавляет верхнюю октаву и прозрачные стереоповторы. Попробуй Blue Lagoon на клавишах. | **Dreamcore** уводит звук в мягкое пространство. Для длинных пауз подойдёт Endless Hall. |
-| ![Weirdcore](docs/panels/weird.png) | ![Synthwave](docs/panels/synth.png) |
-| **Weirdcore** смешивает голос октавой ниже с реверсами. Попробуй Pocket TV на музыкальной шкатулке. | **Synthwave** сочетает пульсацию в темп, двойной хорус и тёплое эхо. Попробуй Neon Arp на синтезаторе. |
-| ![Breakcore](docs/panels/breaks.png) | ![Vaporwave](docs/panels/vapor.png) |
-| **Breakcore** меняет раскладку нарезки каждые четыре доли. Поставь Cut Up на барабаны. | **Vaporwave** опускает запись на пять полутонов в первом пресете и смягчает верх. Попробуй Poolside на электропиано. |
-
-[Сравнение с версией 0.1.0, WAV, 48 секунд](https://github.com/playyota228-coder/yota-fx/raw/refs/heads/main/docs/compare.wav) воспроизводит по четыре секунды старой и новой версии каждого эффекта с выровненной громкостью. Порядок соответствует таблице слева направо и сверху вниз.
+В файле «было | стало» каждый пресет звучит 4,4 секунды без эффекта, затем столько же с ним. Порядок: First Light, Worn Cassette, Midnight Radio, Slowed Dream, Cathedral Haze, Dusty Vinyl, Tape Echo, Broken Sampler, Clean Air. Исходник — синтезированная петля 82 BPM из `tools/demo_loop.py`.
 
 ### Установка в FL Studio
 
-При обновлении закрой FL Studio и замени старые файлы. Хост запоминает настройки уже загруженных эффектов. Чтобы услышать новый стартовый звук в старом проекте, заново выбери первый пресет по названию. Сохрани копию проекта, если важно сравнить обработку с 0.1.0.
+1. Распакуй архив. Скопируй папку **Yota FX** в `C:\Program Files\Common Files\VST3\`. Windows попросит права администратора. Если там уже лежит старая папка Yota FX, просто добавь в неё `YotaHaze.vst3`.
+2. В FL Studio открой **Options → Manage plugins** и нажми **Find more plugins**.
+3. Открой микшер клавишей **F9**, выбери канал **Master**, свободный слот, затем **More plugins** и введи **Yota Haze**.
 
-1. Распакуй архив. Скопируй папку **Yota FX** с шестью файлами `.vst3` в `C:\Program Files\Common Files\VST3\`. Для этого Windows может запросить права администратора.
-2. В FL Studio открой **Options → Manage plugins**. Включи **Verify plugins** и нажми **Find more plugins**. [Руководство Image-Line](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/basics_externalplugins.htm).
-3. Открой микшер клавишей **F9**. На дорожке со звуком выбери свободный слот, затем **More plugins** и введи **Yota**. Для первого теста достаточно одного эффекта.
-
-Эффекты работают с входным звуком. Ритм, инструменты и мелодия исходного материала влияют на результат. При понижении строя в Vaporwave темп проекта остаётся прежним. При отсутствии информации о темпе обработка использует 120 BPM.
+Эффект задерживает звук на 6 мс. FL Studio сам компенсирует задержку. Эхо идёт в темп проекта; без информации о темпе берётся 120 BPM.
 
 ### Управление
 
-- **Main** открывает три регулятора характера звука, Texture, Mix и Output. Потяни ручку вверх или вниз. Удерживай Shift для точной настройки. Правый щелчок сбрасывает одну ручку к исходному значению.
-- **Shape** позволяет срезать низ и верх обработанного сигнала, менять стереоширину и приглушать обработку на атаках с помощью Duck и Release.
-- **Detail** открывает шесть параметров конкретного эффекта. В Breakcore здесь меняются сетка и рисунок, в Dreamcore — время перед реверберацией и длина хвоста.
-- **Texture** по умолчанию выключена во всех 48 пресетах. Когда поднимаешь её, слышны [записи](assets/sounds/README.md) пузырьков воды, колокольчиков, обратного звонка телефона, хлопка TR-808, малого барабана с хай-хэтом или потрескивания винила. Попробуй 15–30 %. Слой реагирует на вход и попадает в экспорт.
-- **Clicks** включает запись короткого механического щелчка для кнопок и ручек через системное устройство Windows. Он отключён при открытии окна и не записывается в экспорт FL Studio. Если аудиоустройство монопольно занято, отклик может быть недоступен.
-- Нажми название пресета, чтобы открыть список. Стрелки переключают пресеты. При первом переходе с **A** на **B** текущие настройки копируются. Подстрой B и переключайся для сравнения. Вторая копия хранится, пока открыто окно. В проект передаются активные значения.
-- **Active / Bypass** переключает исходный и обработанный сигнал. Для честного сравнения выровняй громкость с помощью Output. При Mix 0 % и Output 0 dB слышен исходник.
+- **Поле**: перетаскивай точку. Вправо больше **Haze** (плёнка, насыщение, потеря верха), вверх больше **Space** (ревер и пространство). Двойной щелчок возвращает исходное положение.
+- **Dust** добавляет треск, хлопки и шипение винила. В тишине пыль замолкает сама, хвост трека остаётся чистым.
+- **Echo** — ленточное эхо пинг-понгом. **Mix** смешивает обработку с исходником. **Output** — громкость на выходе.
+- Ручки крутятся движением мыши вверх и вниз. С **Shift** точнее, колесо тоже работает, двойной щелчок сбрасывает ручку.
+- **TWEAK** открывает тонкие настройки. **Tape**: Wow, Flutter, Drive, Tone, Low Cut, Crush. **Space**: Size, Decay, Pre-delay, Shimmer (свечение октавой выше), Duck (ревер уступает ударам), Width. **Echo**: длительность в долях такта и Feedback. Haze и Space задают, *сколько* эффекта, а тонкие настройки задают его *характер*.
+- **AUTO GAIN** держит громкость рядом с исходной, чтобы сравнение было честным.
+- Кнопка питания — обход с плавным переходом 20 мс.
+- Пресеты переключаются стрелками или из списка по щелчку на названии. Точка у названия означает, что настройки пресета изменены.
 
-[Страница Shape](docs/panels/shape.png) · [Страница Detail](docs/panels/detail.png) · [Музыкальные ориентиры и таймкоды](docs/REFERENCES.md)
+![Тонкие настройки](docs/tweak.png)
 
-### Сборка и тесты
+### Сборка и проверка
 
-Подойдут CMake 3.22+, Git, Visual Studio 2022 с компонентами C++ для Windows и Windows SDK. При первой конфигурации CMake получает [DPF](https://github.com/DISTRHO/DPF) с закреплённым коммитом. Для офлайн-сборки укажи каталог готовой копии DPF с подмодулем Pugl через `-DFETCHCONTENT_SOURCE_DIR_DPF=...`.
+Проверено с [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (clang), CMake 3.20+ и Ninja. При первой конфигурации CMake сам скачает [DPF](https://github.com/DISTRHO/DPF) с закреплённым коммитом. Локальная копия в `deps/DPF` вместе с подмодулем pugl используется, если она есть.
 
 ```powershell
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64
-cmake --build build --config Release --parallel
-ctest --test-dir build -C Release --output-on-failure
-python -m pip install numpy pedalboard==0.9.26
-python tools/render.py build/bin out/audio
-./build/Release/panel-preview.exe assets out/panels
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+cmake --build build
+# движок: все частоты, размеры буфера, обход, хвосты
+clang++ -std=c++17 -O2 -ffast-math -fno-finite-math-only -static -Isrc tests/check.cpp -o build/check.exe
+./build/check.exe
+# готовый VST3 в настоящем хосте
+python -m pip install numpy pedalboard==0.9.26 pillow av
+python tests/test_plugin.py build/bin/YotaHaze.vst3
 ```
 
-В `build/bin` лежат VST3-пакеты. Графика и сэмплы встроены в модули внутри `Contents/x86_64-win`. В архив включены сами модули. Устанавливай только одну копию каждого эффекта.
+`tools/render.cpp` прогоняет WAV через движок без хоста, `tools/snap_ui.py` снимает окно плагина. Макет панели лежит в `mock/index.html`.
 
-Для проверки перерисовки окна собери цель `paint-bench` и запусти `./build/Release/paint-bench.exe assets`. Она отдельно измеряет повторный показ кадра и поворот ручки.
+Звуковой движок в `src/dsp` не зависит от DPF. Плёнка — модулированная задержка с кубической интерполяцией. Насыщение — tanh с антиалиасингом (ADAA). Ревер — FDN на 8 линий с диффузорами. Свечение сдвигает хвост на октаву вверх. Панель нарисована на NanoVG, закат на поле — свой GLSL-шейдер.
 
-Тесты проверяют 44,1, 48 и 96 кГц, обработку в одном буфере, сброс, обход и реакцию параметров. Рендер проверяет загрузку всех шести собранных модулей через Pedalboard и сравнивает звук с исходной петлёй. [Демо](tools/demo_loop.py) синтезируется с нуля.
+Предыдущая версия, Yota FX 0.2.0 с шестью отдельными эффектами, осталась в истории репозитория под тегом `v0.2.0`.
 
-### Материалы
-
-Графика создана встроенным ImageGen для этого проекта. Промпты для [первых трёх панорам](assets/prompts-a.txt), [остальных панорам](assets/prompts-b.txt), [первых трёх ручек](assets/knobs-a.txt) и [остальных ручек](assets/knobs-b.txt) сохранены вместе с изображениями. [Уведомления сторонних библиотек](THIRD_PARTY.txt). Yota FX — независимый проект.
+Сторонние компоненты перечислены в [THIRD_PARTY.txt](THIRD_PARTY.txt).

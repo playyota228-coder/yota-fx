@@ -1,177 +1,111 @@
-#include "Engine.hpp"
-#include <iostream>
-#include <limits>
-#include <stdexcept>
-#include <string>
+// Engine checks: stability at extreme settings, every sample rate and block size, exact bypass and Mix 0, clean tails.
+#include <chrono>
+#include <cstdio>
+#include <vector>
+#include "../src/dsp/Engine.hpp"
 
-namespace {
-using namespace yota;
-using Audio = std::array<std::vector<float>, 2>;
-constexpr double tempo = 144.;
-static_assert(presetCount == 8 && params == 18);
-constexpr Values minimum{0, 0, 0, 0, -18, 0, 0, 1000, 0, 0, 40, 0, 0, 0, 0, 0, 0, 0};
-constexpr Values maximum{100, 100, 100, 100, 6, 1, 1000, 20000, 200, 100, 1000, 100, 100, 100, 100, 100, 100, 100};
+static int failures = 0;
+#define CHECK(cond, ...) do { if (!(cond)) { ++failures; std::printf("FAIL: " __VA_ARGS__); std::printf("\n"); } } while (0)
 
-Audio signal(int rate, int frames) {
-    Audio audio{std::vector<float>(frames), std::vector<float>(frames)};
-    uint32_t seed = 1729;
-    for (int i = 0; i < frames; ++i) {
-        const double time = double(i) / rate;
-        const float attack = float(std::exp(-5. * fract(time * tempo / 30.)));
-        for (int ch = 0; ch < 2; ++ch) {
-            seed = seed * 1664525u + 1013904223u;
-            const float noise = float(seed >> 8) / 8388608.f - 1.f;
-            audio[ch][i] = .19f * wave(73.42 * time) + .06f * noise
-                + attack * (.31f * wave((ch ? 329.63 : 440.) * time) + .12f * noise);
-        }
-    }
-    return audio;
+struct Result { float peak = 0.f, tailRms = 0.f, earlyTail = 0.f; size_t bad = 0; double cpu = 0.0; };
+
+// Pink-ish noise with a beat, then silence.
+static Result runCase(yh::Engine& e, float fs, int block, float loudSec, float quietSec) {
+  e.prepare(fs);
+  const size_t nl = (size_t)(loudSec * fs), nq = (size_t)(quietSec * fs), n = nl + nq;
+  std::vector<float> l(n, 0.f), r(n, 0.f), ol(n), orr(n);
+  yh::Rng rng(99);
+  float lp = 0.f;
+  for (size_t i = 0; i < nl; ++i) {
+    lp += 0.05f * (rng.bi() - lp);
+    const float beat = std::fmod((float)i / fs, 0.5f) < 0.05f ? 0.9f : 0.25f;
+    l[i] = (lp * 3.f + rng.bi() * 0.1f) * beat;
+    r[i] = (lp * 3.f - rng.bi() * 0.1f) * beat;
+  }
+  const auto t0 = std::chrono::steady_clock::now();
+  for (size_t off = 0; off < n; off += (size_t)block) {
+    const uint32_t m = (uint32_t)std::min<size_t>((size_t)block, n - off);
+    e.process(l.data() + off, r.data() + off, ol.data() + off, orr.data() + off, m, 120.0);
+  }
+  Result res;
+  res.cpu = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() / ((double)n / fs) * 100.0;
+  double tail = 0.0, early = 0.0;
+  const size_t tailStart = n - (size_t)fs, earlyStart = nl + (size_t)(fs * quietSec * 0.4f);
+  for (size_t i = 0; i < n; ++i) {
+    if (!std::isfinite(ol[i]) || !std::isfinite(orr[i])) { ++res.bad; continue; }
+    res.peak = std::max(res.peak, std::max(std::fabs(ol[i]), std::fabs(orr[i])));
+    if (i >= tailStart) tail += 0.5 * ((double)ol[i] * ol[i] + (double)orr[i] * orr[i]);
+    if (i >= earlyStart && i < earlyStart + (size_t)fs) early += 0.5 * ((double)ol[i] * ol[i] + (double)orr[i] * orr[i]);
+  }
+  res.tailRms = yh::gainToDb((float)std::sqrt(tail / (double)fs));
+  res.earlyTail = yh::gainToDb((float)std::sqrt(early / (double)fs));
+  return res;
 }
 
-double rmsDifference(const Audio& a, const Audio& b) {
-    double total = 0.;
-    for (int ch = 0; ch < 2; ++ch)
-        for (size_t i = 0; i < a[ch].size(); ++i) {
-            const double d = double(a[ch][i]) - b[ch][i];
-            total += d * d;
-        }
-    return std::sqrt(total / (2 * a[0].size()));
+static void setAll(yh::Engine& e, std::initializer_list<std::pair<int, float>> kv) {
+  for (auto& p : kv) e.setParam(p.first, p.second);
 }
-
-void check(Style style, int rate, const Audio& input) {
-    const auto& spec = specs[style];
-    const auto normal = spec.presets[0].value;
-    auto extreme = maximum;
-    extreme[Bypass] = 0;
-    auto require = [&](bool ok, const std::string& reason) {
-        if (!ok)
-            throw std::runtime_error(std::string(spec.title) + " at " +
-                                     std::to_string(rate) + " Hz: " + reason);
-    };
-
-    Engine engine(style);
-    engine.prepare(rate);
-    auto run = [&](const Audio& src, const Values& knobs, uint32_t block,
-                   bool inPlace = false, bool sync = false) {
-        Audio dst = src;
-        if (!inPlace)
-            for (auto& channel : dst)
-                std::fill(channel.begin(), channel.end(), std::numeric_limits<float>::quiet_NaN());
-        const auto frames = static_cast<uint32_t>(src[0].size());
-        for (uint32_t i = 0; i < frames; i += block) {
-            float* out[]{dst[0].data() + i, dst[1].data() + i};
-            const float* in[]{src[0].data() + i, src[1].data() + i};
-            const double position = sync ? double(i) * tempo / (60. * rate) : -1.;
-            engine.process(inPlace ? out : in, out, std::min(block, frames - i),
-                           knobs, tempo, position);
-        }
-        for (const auto& channel : dst)
-            for (float x : channel)
-                if (!std::isfinite(x) || std::abs(x) > 32.f)
-                    require(false, "non-finite, unwritten or runaway sample");
-        return dst;
-    };
-
-    const auto frames = static_cast<uint32_t>(input[0].size());
-    const auto wet = run(input, normal, frames);
-    require(rmsDifference(wet, input) > .001, "factory sound is dry");
-    engine.reset();
-    require(run(input, normal, 137, true) == wet, "in-place or block-size mismatch");
-
-    auto dry = extreme;
-    dry[Mix] = dry[Output] = 0;
-    auto bypassed = extreme;
-    bypassed[Bypass] = 1;
-    for (const auto& knobs : {dry, bypassed}) {
-        engine.reset();
-        require(run(input, knobs, 512) == input,
-                knobs[Bypass] ? "bypass changed the signal" : "Mix=0 changed the signal");
-    }
-
-    engine.reset();
-    const Audio silence{std::vector<float>(frames), std::vector<float>(frames)};
-    require(run(silence, extreme, 128) == silence, "nonzero output after reset on silence");
-    auto stress = input;
-    stress[0][1] = std::numeric_limits<float>::infinity();
-    stress[1][2] = std::numeric_limits<float>::quiet_NaN();
-    run(stress, extreme, 257, true);
-    run(silence, extreme, 512); // Exercise the feedback paths after hot input.
-    if (rate != 48000) return;
-
-    // Let smoothing finish after switching from extreme settings without resetting.
-    const auto settled = run(input, dry, 257);
-    for (int ch = 0; ch < 2; ++ch)
-        require(std::equal(input[ch].begin() + rate / 4, input[ch].end(),
-                           settled[ch].begin() + rate / 4), "dry transition did not settle");
-
-    for (int p = 0; p < params; ++p)
-        require(low(p) == minimum[p] && high(p) == maximum[p],
-                std::string(label(spec, p)) + " range mismatch");
-
-    for (int i = 0; i < presetCount; ++i) {
-        const auto& preset = spec.presets[i];
-        require(preset.name && preset.name[0], "missing preset " + std::to_string(i + 1));
-        const std::string name = preset.name;
-        for (int p = 0; p < params; ++p) {
-            const float v = preset.value[p];
-            require(v >= minimum[p] && v <= maximum[p], name + ": invalid " + label(spec, p));
-        }
-        require(preset.value[Bypass] == 0, name + ": bypass is on");
-        require(preset.value[TextureLevel] == 0, name + ": texture must be opt-in");
-        engine.reset();
-        const auto sound = run(input, preset.value, 512);
-        require(rmsDifference(sound, silence) > .001, name + ": silent output");
-        require(rmsDifference(sound, input) > .001, name + ": unchanged input");
-    }
-
-    // A sharp drop in input level makes the ducking release audible on all styles.
-    auto accents = input;
-    for (auto& channel : accents)
-        for (size_t i = 0; i < channel.size(); ++i)
-            channel[i] *= (i % (rate / 2) < size_t(rate / 10)) ? 1.5f : .15f;
-
-    for (int p = A; p < params; ++p) {
-        if (p == Bypass) continue;
-        auto left = normal, right = normal;
-        if (p >= LowCut) left[Mix] = right[Mix] = 100;
-        if (p == Release) left[Duck] = right[Duck] = 100;
-        const auto& src = (p == Release || p == Duck) ? accents : input;
-        left[p] = low(p);
-        right[p] = high(p);
-        engine.reset();
-        const auto minSound = run(src, left, 256);
-        engine.reset();
-        const auto maxSound = run(src, right, 256);
-        require(rmsDifference(minSound, maxSound) > ((p == Release || p >= D1) ? 1e-6 : .001),
-                std::string(label(spec, p)) + " has no effect");
-        if (p == StereoWidth) {
-            require(rmsDifference(minSound, silence) > .001, "mono setting mutes the effect");
-            for (size_t i = 0; i < minSound[0].size(); ++i)
-                if (std::abs(minSound[0][i] - minSound[1][i]) > 1e-6f)
-                    require(false, "StereoWidth=0 did not collapse fully wet audio to mono");
-        }
-    }
-    if (style == Breaks) {
-        engine.reset();
-        const auto synced = run(input, normal, 113, false, true);
-        require(rmsDifference(synced, wet) < 1e-5, "host beat position changed the slice grid");
-    }
-}
-} // namespace
 
 int main() {
-    try {
-        for (int rate : {44100, 48000, 96000}) {
-            const auto input = signal(rate, rate == 48000 ? rate * 5 / 4 : rate * 3 / 4);
-            for (int i = 0; i < yota::count; ++i)
-                check(yota::Style(i), rate, input);
-            std::cout << yota::count << " effects passed at " << rate << " Hz\n";
-            if (rate == 48000)
-                std::cout << yota::count * yota::presetCount << " factory presets passed\n";
-        }
-    } catch (const std::exception& e) {
-        std::cerr << e.what() << '\n';
-        return 1;
+  const float rates[] = {44100.f, 48000.f, 88200.f, 96000.f, 192000.f};
+  const int blocks[] = {1, 7, 64, 512, 4096};
+
+  // 1. Everything at maximum: must stay finite and bounded, and the tail must die out.
+  for (float fs : rates) {
+    yh::Engine e;
+    setAll(e, {{yh::kHaze, 100}, {yh::kSpace, 100}, {yh::kDust, 100}, {yh::kEcho, 100}, {yh::kWow, 100}, {yh::kFlutter, 100},
+               {yh::kDrive, 100}, {yh::kCrush, 100}, {yh::kSize, 100}, {yh::kDecay, 16}, {yh::kShimmer, 100}, {yh::kFeedback, 90},
+               {yh::kEchoTime, 6}, {yh::kWidth, 150}, {yh::kOutput, 0}});
+    const Result r = runCase(e, fs, 512, 10.f, 40.f);
+    std::printf("max   %6.0f Hz  peak %5.2f  tail %7.1f dB (was %6.1f)  cpu %5.1f%%\n", fs, r.peak, r.tailRms, r.earlyTail, r.cpu);
+    CHECK(r.bad == 0, "non-finite output at %g Hz", fs);
+    CHECK(r.peak <= 1.0f, "peak %g above 0 dBFS at %g Hz", r.peak, fs);
+    CHECK(r.tailRms < -60.f && r.tailRms < r.earlyTail - 12.f, "tail not dying: %g dB at the end, %g dB earlier, at %g Hz", r.tailRms, r.earlyTail, fs);
+  }
+
+  // 2. Every preset at every block size: finite, bounded.
+  for (int p = 0; p < yh::kPresetCount; ++p)
+    for (int b : blocks) {
+      yh::Engine e;
+      e.loadPreset(p);
+      const Result r = runCase(e, 48000.f, b, 3.f, 8.f);
+      CHECK(r.bad == 0 && r.peak <= 1.0f, "preset %d block %d: bad %zu peak %g", p, b, r.bad, r.peak);
     }
-    return 0;
+
+  // 3. Bypass and Mix 0 give the input back exactly, delayed by the reported latency.
+  for (int mode = 0; mode < 2; ++mode) {
+    yh::Engine e;
+    e.loadPreset(3);
+    if (mode == 0) e.setParam(yh::kBypass, 1.f); else e.setParam(yh::kMix, 0.f);
+    e.prepare(48000.0);
+    const int n = 48000, lat = (int)e.latency();
+    std::vector<float> l(n), r(n), ol(n), orr(n);
+    yh::Rng rng(5);
+    for (int i = 0; i < n; ++i) { l[i] = rng.bi() * 0.5f; r[i] = rng.bi() * 0.5f; }
+    e.process(l.data(), r.data(), ol.data(), orr.data(), n, 120.0);
+    float err = 0.f;
+    for (int i = lat; i < n; ++i) err = std::max(err, std::max(std::fabs(ol[i] - l[i - lat]), std::fabs(orr[i] - r[i - lat])));
+    std::printf("%s max error %.2e (latency %d)\n", mode == 0 ? "bypass" : "mix 0 ", err, lat);
+    CHECK(err < 1e-6f, "%s is not transparent: %g", mode == 0 ? "bypass" : "mix 0", err);
+  }
+
+  // 4. Silence in gives silence out once the tails are gone (no dust or hiss left over).
+  {
+    yh::Engine e;
+    e.loadPreset(5);
+    const Result r = runCase(e, 48000.f, 256, 2.f, 12.f);
+    std::printf("dusty tail %.1f dB\n", r.tailRms);
+    CHECK(r.tailRms < -90.f, "dust keeps playing in silence: %g dB", r.tailRms);
+  }
+
+  // 5. Default settings CPU at 48 kHz.
+  {
+    yh::Engine e;
+    e.loadPreset(0);
+    const Result r = runCase(e, 48000.f, 512, 20.f, 1.f);
+    std::printf("cpu default %.2f%% of one core\n", r.cpu);
+  }
+
+  std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
+  return failures ? 1 : 0;
 }

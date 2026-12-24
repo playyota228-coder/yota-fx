@@ -1,72 +1,55 @@
-# Yota FX 0.2.0
+# Yota Haze 1.0
 
 [Русский](README.md) · **English**
 
-Six stereo VST3 effects for FL Studio on Windows x64. Turn a piano chord into a trail of glassy echoes, give a melody a slow tape wobble, or chop a drum loop into a new rhythm. Each effect includes eight presets, three control pages and an optional layer of recorded sounds.
+One VST3 effect for the FL Studio master channel on Windows x64. It makes the whole track sound like an old cassette and sends it into a big space: tape wow and flutter, warm saturation, vinyl dust, a large reverb with shimmer and a tape echo in project tempo.
 
-**[Download Yota FX for Windows x64](https://github.com/playyota228-coder/yota-fx/raw/refs/heads/main/downloads/Yota-FX-Windows-x64.zip)** · [Hear the six effects (WAV, 28 s)](https://github.com/playyota228-coder/yota-fx/raw/refs/heads/main/docs/preview.wav) · [Explore the controls](docs/CONTROLS.en.md)
+**[Download Yota Haze for Windows](https://github.com/playyota228-coder/yota-fx/raw/refs/heads/main/downloads/Yota-Haze-Windows-x64.zip)** · [Listen to before and after, MP3, 82 seconds](https://github.com/playyota228-coder/yota-fx/raw/refs/heads/main/docs/before-after.mp3)
 
-## Pick an effect
+![Yota Haze panel](docs/panel.png)
 
-The demo starts with four seconds of the dry loop. Each effect then plays the same four seconds at matched loudness.
+In the before and after file every preset plays 4.4 seconds dry, then the same passage processed. Order: First Light, Worn Cassette, Midnight Radio, Slowed Dream, Cathedral Haze, Dusty Vinyl, Tape Echo, Broken Sampler, Clean Air. The source is a synthesized 82 BPM loop from `tools/demo_loop.py`.
 
-| | |
-|---|---|
-| ![Frutiger Aero with the Blue Lagoon preset](docs/panels/aero.png) | ![Dreamcore with the Half Awake preset](docs/panels/dream.png) |
-| **0:04 · Frutiger Aero** layers an octave above your notes and sends bright echoes across the stereo field. Try **Blue Lagoon** on keys. | **0:08 · Dreamcore** lets chords drift into a soft, spacious reverb tail. Try **Endless Hall** on a sparse piano part. |
-| ![Weirdcore with the False Memory preset](docs/panels/weird.png) | ![Synthwave with the Night Drive preset](docs/panels/synth.png) |
-| **0:12 · Weirdcore** blends reversed fragments with a pitch-shifted double. Start with **False Memory** for a voice an octave below the melody. | **0:16 · Synthwave** pairs a tempo-synced pulse with two chorus voices and warm echoes. Try **Neon Arp** on a repeating synth line. |
-| ![Breakcore with the Cut Up preset](docs/panels/breaks.png) | ![Vaporwave with the Poolside preset](docs/panels/vapor.png) |
-| **0:20 · Breakcore** rearranges, repeats and reverses slices of your beat. Try **Cut Up** on drums and let it run for four bars in 4/4 to hear the pattern change. | **0:24 · Vaporwave** gives sustained notes a gentle tape wobble. **Poolside** drops an electric piano by five semitones and rolls off the highs while keeping the project tempo. |
+### Install in FL Studio
 
-[Compare 0.1.0 and 0.2.0 (WAV, 48 s)](https://github.com/playyota228-coder/yota-fx/raw/refs/heads/main/docs/compare.wav). Each pair plays the old version for four seconds, then the new version for four seconds, in the order above.
+1. Unpack the archive. Copy the **Yota FX** folder to `C:\Program Files\Common Files\VST3\`. Windows asks for administrator rights. If an older Yota FX folder is already there, just add `YotaHaze.vst3` to it.
+2. In FL Studio open **Options → Manage plugins** and press **Find more plugins**.
+3. Open the mixer with **F9**, select the **Master** track, a free slot, then **More plugins** and type **Yota Haze**.
 
-## Install in FL Studio
+The effect delays the sound by 6 ms; FL Studio compensates for that automatically. The echo follows the project tempo; without tempo information it uses 120 BPM.
 
-1. Close FL Studio and unzip the download. Copy the **Yota FX** folder containing six `.vst3` files into `C:\Program Files\Common Files\VST3\`. Windows may ask for administrator permission. When updating, replace the older files and keep one copy of each effect.
-2. In FL Studio, open **Options → Manage plugins**, enable **Verify plugins** and select **Find more plugins**. See [Image-Line’s installation guide](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/basics_externalplugins.htm).
-3. Press **F9** to open the Mixer. Pick a track that already has audio playing, select an empty effect slot, open **More plugins** and search for **Yota**. Start with one effect at a time.
+### Controls
 
-FL Studio recalls the settings stored in existing projects. To try the new defaults, select the first preset by name. Keep a copy of the original project if you plan to compare versions.
+- **Pad**: drag the dot. To the right means more **Haze** (tape, saturation, lost highs), up means more **Space** (reverb and room). Double-click returns it to the start.
+- **Dust** adds vinyl crackle, pops and hiss. It goes quiet by itself in silence, so the end of the track stays clean.
+- **Echo** is a ping-pong tape echo. **Mix** blends the processing with the original. **Output** is the output level.
+- Turn knobs by moving the mouse up and down. Hold **Shift** for fine steps; the wheel works too; double-click resets a knob.
+- **TWEAK** opens the detail page. **Tape**: Wow, Flutter, Drive, Tone, Low Cut, Crush. **Space**: Size, Decay, Pre-delay, Shimmer (an octave-up glow), Duck (the reverb steps back on hits), Width. **Echo**: note length and Feedback. Haze and Space set *how much*, the detail page sets the *character*.
+- **AUTO GAIN** keeps the loudness close to the original for a fair comparison.
+- The power button bypasses the effect with a 20 ms crossfade.
+- Switch presets with the arrows or pick one from the list by clicking the name. A dot next to the name means the preset was edited.
 
-## Dial in the sound
+![Detail page](docs/tweak.png)
 
-- **Main** gives you three controls specific to the effect, plus **Texture**, **Mix** and **Output**. Drag a knob vertically, hold **Shift** for fine adjustments or right-click to restore that knob’s value from the first factory preset.
-- **[Shape](docs/panels/shape.png)** adjusts the low and high cuts and stereo width of the processed signal. Use **Duck** to let attacks through and **Release** to control how quickly the effect returns.
-- **[Detail](docs/panels/detail.png)** opens six controls unique to each effect, such as the slice grid and pattern in Breakcore or the predelay and decay in Dreamcore. Tempo-based controls fall back to 120 BPM when the host provides no tempo.
-- **Texture** mixes in recorded bubbles, wind chimes, a reversed telephone bell, a TR-808 clap, snare and hi-hat hits, or vinyl crackle. All 48 presets start at zero. Try 15–30% to hear the layer follow your input. It is included in exports.
-- **Clicks** plays a short mechanical click through the Windows audio device when you use a control. It starts off, operates independently of Texture and stays out of FL Studio exports. Exclusive audio device access can prevent playback.
-- **Presets and A/B** let you compare settings. Click the preset name to open the list or use the arrows to step through it. Switching to B for the first time copies A. The alternate settings last until you close the editor. The project stores the active settings.
-- **Active / Bypass** switches between processed and dry audio. Match levels with Output before comparing. With Mix at 0% and Output at 0 dB, you hear the original signal.
+### Build and test
 
-## Build and test
-
-Use Git, CMake 3.22 or newer, Visual Studio 2022 with the Desktop development with C++ workload, and the Windows SDK. CMake fetches a pinned revision of [DPF](https://github.com/DISTRHO/DPF). For an offline build, pass `-DFETCHCONTENT_SOURCE_DIR_DPF=...` and point it to a local checkout including the Pugl submodule.
+Tested with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (clang), CMake 3.20+ and Ninja. On first configure CMake fetches [DPF](https://github.com/DISTRHO/DPF) at a pinned commit; a local copy in `deps/DPF` with the pugl submodule is used if present.
 
 ```powershell
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64
-cmake --build build --config Release --parallel
-ctest --test-dir build -C Release --output-on-failure
-python -m pip install numpy pedalboard==0.9.26
-python tools/render.py build/bin out/audio
-./build/Release/panel-preview.exe assets out/panels
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+cmake --build build
+# engine: all sample rates, buffer sizes, bypass, tails
+clang++ -std=c++17 -O2 -ffast-math -fno-finite-math-only -static -Isrc tests/check.cpp -o build/check.exe
+./build/check.exe
+# the built VST3 in a real host
+python -m pip install numpy pedalboard==0.9.26 pillow av
+python tests/test_plugin.py build/bin/YotaHaze.vst3
 ```
 
-The VST3 bundles appear in `build/bin`. The download contains the modules from `Contents/x86_64-win` with their artwork and audio embedded.
+`tools/render.cpp` runs a WAV through the engine without a host; `tools/snap_ui.py` takes a picture of the plugin window. The panel mockup is `mock/index.html`.
 
-The tests cover all presets, parameter response, reset, bypass, in-place processing and pitch shifting. The engine runs at 44.1, 48 and 96 kHz in the test suite. [The renderer](tools/render.py) loads all six VST3 modules through Pedalboard and processes an [original demo loop](tools/demo_loop.py).
+The sound engine in `src/dsp` does not depend on DPF. Tape is a modulated delay with cubic interpolation, saturation is tanh with antiderivative antialiasing (ADAA), the reverb is an 8-line FDN with diffusers, and shimmer shifts the tail an octave up. The panel is drawn with NanoVG; the sunset on the pad is a GLSL shader.
 
-To measure redraw time for an unchanged window and a moving knob, build the optional benchmark.
+The previous version, Yota FX 0.2.0 with six separate effects, stays in the repository history under the tag `v0.2.0`.
 
-```powershell
-cmake --build build --config Release --target paint-bench
-./build/Release/paint-bench.exe assets
-```
-
-## Credits
-
-The [recordings and source credits](assets/sounds/README.md) cover all eight CC0 samples. The panel artwork was created with ImageGen for Yota FX. The original prompts are available for the [first](assets/prompts-a.txt) and [second](assets/prompts-b.txt) sets of panoramas and the [first](assets/knobs-a.txt) and [second](assets/knobs-b.txt) sets of knobs.
-
-[Listening references (Russian)](docs/REFERENCES.md) · [Third-party notices](THIRD_PARTY.txt)
-
-Yota FX is an independent project.
+Third-party components are listed in [THIRD_PARTY.txt](THIRD_PARTY.txt).

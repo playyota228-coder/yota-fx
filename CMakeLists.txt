@@ -1,67 +1,36 @@
-cmake_minimum_required(VERSION 3.22)
-project(YotaFX VERSION 0.2.0 LANGUAGES C CXX RC)
-if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-  message(FATAL_ERROR "Yota FX requires 64-bit Windows")
-endif()
+cmake_minimum_required(VERSION 3.20)
+project(YotaHaze CXX C)
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-if(MINGW)
-  add_link_options(-static)
+
+# DPF: a local copy in deps/DPF (with the pugl submodule) is used when present, otherwise CMake fetches the
+# same pinned commit from GitHub.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/deps/DPF/CMakeLists.txt")
+  add_subdirectory(deps/DPF ${CMAKE_BINARY_DIR}/dpf)
+else()
+  include(FetchContent)
+  FetchContent_Declare(DPF
+    GIT_REPOSITORY https://github.com/DISTRHO/DPF.git
+    GIT_TAG 4238e1c7f0351bbe488d79f0899c540543ac7583
+    GIT_SUBMODULES_RECURSE TRUE)
+  FetchContent_MakeAvailable(DPF)
 endif()
-include(FetchContent)
-FetchContent_Declare(dpf
-  GIT_REPOSITORY https://github.com/DISTRHO/DPF.git
-  GIT_TAG 4238e1c7f0351bbe488d79f0899c540543ac7583
-  GIT_SUBMODULES dgl/src/pugl-upstream)
-FetchContent_MakeAvailable(dpf)
-# The pinned DPF revision tests generator expressions at configure time.
-# Build the native window backend explicitly, without WebView or file dialogs.
-dpf__add_dgl_external(OFF OFF)
 
-add_library(yota-panel STATIC src/Panel.cpp)
-target_include_directories(yota-panel PUBLIC src)
-target_link_libraries(yota-panel PUBLIC gdiplus shlwapi ole32 gdi32 user32)
+# DPF quirk: dpf_add_plugin passes USE_FILE_BROWSER/USE_WEB_VIEW to dpf__add_dgl_opengl as
+# "$<BOOL:...>" strings, which plain if() treats as TRUE, so WebViewWin32.cpp gets compiled
+# (and fails with llvm-mingw). Create the dgl-opengl target first with plain flags;
+# dpf_add_plugin then reuses it. Args: SHARED_RESOURCES USE_FILE_BROWSER USE_WEB_VIEW.
+dpf__add_dgl_opengl(TRUE FALSE FALSE)
 
-function(yota_effect target index id art display)
-  dpf_add_plugin(${target} TARGETS vst3 UI_TYPE external
-    FILES_DSP src/Plugin.cpp FILES_UI src/Editor.cpp)
-  target_include_directories(${target} PUBLIC src)
-  target_compile_definitions(${target} PUBLIC YOTA_INDEX=${index} YOTA_ID=${id}
-    YOTA_NAME="${display}" YOTA_KEY="${art}")
-  target_link_libraries(${target}-ui PRIVATE yota-panel comctl32 winmm)
-  set(artwork "${CMAKE_CURRENT_SOURCE_DIR}/assets/${art}.png")
-  set(dial "${CMAKE_CURRENT_SOURCE_DIR}/assets/knob-${art}.png")
-  set(texture "${CMAKE_CURRENT_SOURCE_DIR}/assets/sounds/${art}.pcm")
-  set(click "${CMAKE_CURRENT_SOURCE_DIR}/assets/sounds/click.pcm")
-  set(aux "")
-  set(hat "")
-  if(art STREQUAL "breaks")
-    set(hat "${CMAKE_CURRENT_SOURCE_DIR}/assets/sounds/hat.pcm")
-    set(aux "104 RCDATA \"${hat}\"")
-  endif()
-  configure_file(src/art.rc.in ${target}.rc @ONLY)
-  set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/${target}.rc" PROPERTIES OBJECT_DEPENDS "${artwork};${dial};${texture};${click};${hat}")
-  target_sources(${target}-vst3 PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc")
-endfunction()
-yota_effect(YotaAero   0 Ya01 aero   "Yota Frutiger Aero")
-yota_effect(YotaDream  1 Yd02 dream  "Yota Dreamcore")
-yota_effect(YotaWeird  2 Yw03 weird  "Yota Weirdcore")
-yota_effect(YotaSynth  3 Ys04 synth  "Yota Synthwave")
-yota_effect(YotaBreaks 4 Yb05 breaks "Yota Breakcore")
-yota_effect(YotaVapor  5 Yv06 vapor  "Yota Vaporwave")
+dpf_add_plugin(YotaHaze
+  TARGETS vst3
+  UI_TYPE opengl
+  FILES_DSP
+    src/PluginHaze.cpp
+  FILES_UI
+    src/UIHaze.cpp)
 
-include(CTest)
-if(BUILD_TESTING)
-  add_executable(check-engine tests/check.cpp)
-  target_include_directories(check-engine PRIVATE src)
-  target_compile_definitions(check-engine PRIVATE YOTA_TEST_SAMPLES YOTA_SAMPLE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/sounds")
-  add_executable(check-pitch tests/pitch.cpp)
-  target_include_directories(check-pitch PRIVATE src)
-  add_test(NAME pitch COMMAND check-pitch)
-  add_executable(paint-bench EXCLUDE_FROM_ALL tools/paint-bench.cpp)
-  target_link_libraries(paint-bench PRIVATE yota-panel)
-  add_test(NAME dsp COMMAND check-engine)
-  add_executable(panel-preview tools/preview.cpp)
-  target_link_libraries(panel-preview PRIVATE yota-panel)
-endif()
+target_include_directories(YotaHaze PUBLIC src)
+target_compile_options(YotaHaze PUBLIC -ffast-math -fno-finite-math-only)
+# DPF itself links MinGW builds with -static, so the module needs only Windows system DLLs.

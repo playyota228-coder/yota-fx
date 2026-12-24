@@ -1,0 +1,209 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Yota Haze mock</title>
+<style>
+@font-face { font-family: Manrope; src: url(../assets/fonts/Manrope.ttf); font-weight: 200 800; }
+@font-face { font-family: Unbounded; src: url(../assets/fonts/Unbounded.ttf); font-weight: 200 900; }
+:root { --bg: #0d0b16; --panel: #15121f; --line: rgba(255,255,255,.07); --txt: #efe8ff; --dim: #8b82a6; --a1: #ffb38a; --a2: #ff6fa3; --a3: #9c7bff; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #000; }
+#ui { position: relative; width: 960px; height: 600px; background: radial-gradient(120% 90% at 30% 0%, #1a1530 0%, var(--bg) 60%); color: var(--txt); font-family: Manrope, sans-serif; overflow: hidden; }
+.hdr { position: absolute; left: 24px; right: 24px; top: 14px; height: 40px; display: flex; align-items: center; gap: 14px; }
+.logo { display: flex; align-items: center; gap: 10px; font-family: Unbounded; font-size: 19px; letter-spacing: .06em; }
+.logo b { font-weight: 700; } .logo span { font-weight: 300; color: var(--a1); }
+.mark { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 50% 62%, #ffd2a8 0 28%, transparent 29%), linear-gradient(180deg, var(--a2), var(--a3)); box-shadow: 0 0 18px rgba(255,111,163,.45); position: relative; overflow: hidden; }
+.mark::after { content: ''; position: absolute; left: 0; right: 0; top: 58%; height: 42%; background: repeating-linear-gradient(180deg, rgba(13,11,22,.85) 0 2px, transparent 2px 4px); }
+.preset { margin-left: auto; margin-right: auto; display: flex; align-items: center; width: 300px; height: 36px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); }
+.preset .arr { width: 36px; text-align: center; color: var(--dim); font-size: 18px; }
+.preset .name { flex: 1; text-align: center; font-weight: 600; font-size: 15px; letter-spacing: .02em; }
+.preset .name small { display: block; font-size: 9.5px; font-weight: 600; color: var(--dim); letter-spacing: .18em; margin-top: -2px; }
+.btn { height: 34px; padding: 0 16px; border-radius: 17px; border: 1px solid var(--line); background: var(--panel); color: var(--dim); font-weight: 700; font-size: 11px; letter-spacing: .16em; display: flex; align-items: center; }
+.btn.on { color: var(--txt); border-color: rgba(255,179,138,.35); }
+.pwr { width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,179,138,.4); display: grid; place-items: center; box-shadow: 0 0 14px rgba(255,140,120,.25) inset; }
+.pwr svg { width: 16px; height: 16px; }
+.pad { position: absolute; left: 24px; top: 70px; width: 600px; height: 446px; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.pad canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pad .grid { position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.16) 1px, transparent 1.4px); background-size: 50px 50px; background-position: 25px 23px; opacity: .55; }
+.axis { position: absolute; font-size: 10px; font-weight: 700; letter-spacing: .22em; color: rgba(255,240,255,.55); }
+.puck { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; }
+.puck .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(255,230,210,.9); box-shadow: 0 0 22px rgba(255,150,140,.8), 0 0 60px rgba(255,111,163,.45), inset 0 0 14px rgba(255,180,150,.5); }
+.puck .halo { position: absolute; inset: -22px; border-radius: 50%; border: 1px solid rgba(255,200,190,.25); }
+.puck .core { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: #fff3ea; box-shadow: 0 0 12px #fff; }
+.cross { position: absolute; background: rgba(255,220,220,.18); }
+.chip { position: absolute; padding: 5px 10px; border-radius: 10px; background: rgba(13,11,22,.6); border: 1px solid rgba(255,255,255,.1); font-size: 11px; font-weight: 700; letter-spacing: .08em; white-space: nowrap; }
+.chip i { font-style: normal; color: var(--a1); }
+.side { position: absolute; left: 644px; top: 70px; width: 292px; }
+.tape { height: 132px; border-radius: 18px; background: linear-gradient(180deg, #1b1727, #121019); border: 1px solid var(--line); position: relative; overflow: hidden; }
+.tape .win { position: absolute; left: 22px; right: 22px; top: 18px; height: 70px; border-radius: 35px; background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(0,0,0,.25)); border: 1px solid rgba(255,255,255,.08); }
+.tape svg { position: absolute; left: 0; top: 0; }
+.tape .lbl { position: absolute; left: 24px; right: 24px; bottom: 12px; display: flex; justify-content: space-between; font-size: 10px; font-weight: 700; letter-spacing: .16em; color: var(--dim); }
+.tape .lbl b { color: var(--txt); font-weight: 700; }
+.knobs { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.knob { height: 142px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; padding-top: 12px; }
+.knob .t { font-size: 10.5px; font-weight: 700; letter-spacing: .2em; color: var(--dim); }
+.knob svg { margin-top: 6px; }
+.knob .v { margin-top: 2px; font-size: 14px; font-weight: 700; }
+.foot { position: absolute; left: 24px; right: 24px; top: 530px; height: 48px; display: flex; align-items: center; gap: 18px; font-size: 10px; font-weight: 700; letter-spacing: .18em; color: var(--dim); }
+.meter { width: 150px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.06); overflow: hidden; }
+.meter div { height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--a3), var(--a2), var(--a1)); }
+.spec { flex: 1; height: 30px; display: flex; align-items: flex-end; gap: 3px; }
+.spec div { flex: 1; border-radius: 2px 2px 0 0; background: linear-gradient(180deg, rgba(255,179,138,.75), rgba(156,123,255,.25)); }
+.tw { position: absolute; left: 24px; top: 70px; width: 600px; height: 446px; border-radius: 18px; background: rgba(15,12,24,.94); border: 1px solid var(--line); display: none; padding: 18px 22px; }
+.tw h4 { margin: 0 0 8px; font-size: 10.5px; letter-spacing: .24em; color: var(--a1); font-weight: 800; }
+.row { display: grid; grid-template-columns: repeat(6, 1fr); margin-bottom: 18px; }
+.sk { display: flex; flex-direction: column; align-items: center; font-size: 9.5px; font-weight: 700; letter-spacing: .14em; color: var(--dim); }
+.sk .v { color: var(--txt); font-size: 12px; letter-spacing: .02em; margin-top: 2px; }
+.seg { display: flex; gap: 4px; margin-top: 8px; } .seg span { padding: 5px 7px; border-radius: 8px; background: rgba(255,255,255,.05); font-size: 10px; color: var(--dim); font-weight: 700; } .seg span.on { background: rgba(255,179,138,.18); color: var(--a1); }
+</style>
+</head>
+<body>
+<div id="ui">
+  <div class="hdr">
+    <div class="logo"><div class="mark"></div><b>YOTA</b><span>HAZE</span></div>
+    <div class="preset"><div class="arr">‹</div><div class="name"><small>PRESET 1 / 10</small>First Light</div><div class="arr">›</div></div>
+    <div class="btn" id="twb">TWEAK</div>
+    <div class="pwr"><svg viewBox="0 0 24 24" fill="none" stroke="#ffc4a0" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg></div>
+  </div>
+  <div class="pad" id="pad">
+    <canvas id="gl" width="1200" height="892"></canvas>
+    <div class="grid"></div>
+    <div class="axis" style="left:18px;bottom:14px">CLEAN</div>
+    <div class="axis" style="right:18px;bottom:14px">WORN TAPE →</div>
+    <div class="axis" style="left:18px;top:16px">↑ VAST SPACE</div>
+    <div class="axis" style="left:18px;bottom:34px;opacity:.6">DRY</div>
+    <div class="cross" id="cx" style="top:0;bottom:0;width:1px"></div>
+    <div class="cross" id="cy" style="left:0;right:0;height:1px"></div>
+    <div class="puck" id="puck"><div class="halo"></div><div class="ring"></div><div class="core"></div></div>
+    <div class="chip" id="chip">HAZE <i>40</i> &nbsp;·&nbsp; SPACE <i>35</i></div>
+  </div>
+  <div class="tw" id="tw">
+    <h4>TAPE</h4>
+    <div class="row" id="rowTape"></div>
+    <h4>SPACE</h4>
+    <div class="row" id="rowSpace"></div>
+    <h4>ECHO</h4>
+    <div class="row" id="rowEcho" style="grid-template-columns: 2.2fr 1fr 1fr 1.8fr"></div>
+  </div>
+  <div class="side">
+    <div class="tape">
+      <div class="win"></div>
+      <svg id="reels" width="292" height="132"></svg>
+      <div class="lbl"><span>WOW <b>50</b></span><span>FLUTTER <b>35</b></span><span>DRIVE <b>40</b></span></div>
+    </div>
+    <div class="knobs" id="knobs"></div>
+  </div>
+  <div class="foot">
+    <span>IN</span><div class="meter"><div style="width:62%"></div></div>
+    <span>OUT</span><div class="meter"><div style="width:60%"></div></div>
+    <div class="spec" id="spec"></div>
+    <div class="btn on" style="height:28px;font-size:10px">AUTO GAIN</div>
+  </div>
+</div>
+<script>
+const q = new URLSearchParams(location.search);
+const H = +(q.get('haze') ?? 40) / 100, S = +(q.get('space') ?? 35) / 100;
+if (q.get('tweak')) { document.getElementById('tw').style.display = 'block'; document.getElementById('twb').classList.add('on'); }
+
+// Knob as SVG: 270 degree arc, value arc in the accent gradient, a soft disc, an indicator dot.
+let gid = 0;
+function knob(size, v, big) {
+  const id = 'g' + (gid++), r = size / 2 - (big ? 9 : 6), c = size / 2, a0 = 135, a1 = 405, av = a0 + (a1 - a0) * v;
+  const pt = a => [c + r * Math.cos(a * Math.PI / 180), c + r * Math.sin(a * Math.PI / 180)];
+  const arc = (from, to) => { const [x0, y0] = pt(from), [x1, y1] = pt(to); return `M${x0} ${y0}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x1} ${y1}`; };
+  const [dx, dy] = [c + (r - (big ? 17 : 11)) * Math.cos(av * Math.PI / 180), c + (r - (big ? 17 : 11)) * Math.sin(av * Math.PI / 180)];
+  const w = big ? 5 : 3.5;
+  return `<svg width="${size}" height="${size}"><defs><linearGradient id="${id}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#9c7bff"/><stop offset=".55" stop-color="#ff6fa3"/><stop offset="1" stop-color="#ffb38a"/></linearGradient>
+  <radialGradient id="${id}d" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="#2c2640"/><stop offset="1" stop-color="#14111d"/></radialGradient></defs>
+  <path d="${arc(a0, a1)}" stroke="rgba(255,255,255,.08)" stroke-width="${w}" fill="none" stroke-linecap="round"/>
+  ${v > 0.002 ? `<path d="${arc(a0, av)}" stroke="url(#${id})" stroke-width="${w}" fill="none" stroke-linecap="round" style="filter:drop-shadow(0 0 4px rgba(255,111,163,.6))"/>` : ''}
+  <circle cx="${c}" cy="${c}" r="${r - (big ? 10 : 7)}" fill="url(#${id}d)" stroke="rgba(255,255,255,.07)"/>
+  <circle cx="${dx}" cy="${dy}" r="${big ? 3.6 : 2.6}" fill="#fff1e6"/></svg>`;
+}
+const K = [['DUST', 0.15, '15%'], ['ECHO', 0.0, 'OFF'], ['MIX', 1.0, '100%'], ['OUTPUT', 0.6, '0.0 dB']];
+document.getElementById('knobs').innerHTML = K.map(([t, v, s]) => `<div class="knob"><div class="t">${t}</div>${knob(84, v, true)}<div class="v">${s}</div></div>`).join('');
+const sk = (t, v, s) => `<div class="sk">${knob(58, v, false)}${t}<div class="v">${s}</div></div>`;
+document.getElementById('rowTape').innerHTML = [['WOW', .5, '50%'], ['FLUTTER', .35, '35%'], ['DRIVE', .4, '40%'], ['TONE', .6, '6.1 kHz'], ['LOW CUT', .3, '40 Hz'], ['CRUSH', 0, 'OFF']].map(a => sk(...a)).join('');
+document.getElementById('rowSpace').innerHTML = [['SIZE', .55, '55%'], ['DECAY', .45, '3.5 s'], ['PRE-DELAY', .12, '25 ms'], ['SHIMMER', 0, 'OFF'], ['DUCK', .35, '35%'], ['WIDTH', .73, '110%']].map(a => sk(...a)).join('');
+document.getElementById('rowEcho').innerHTML = `<div class="sk" style="align-items:flex-start">TIME<div class="seg">${['1/16', '1/8T', '1/8', '1/8D', '1/4', '1/4D', '1/2'].map((s, i) => `<span class="${i == 3 ? 'on' : ''}">${s}</span>`).join('')}</div></div>` + sk('FEEDBACK', .44, '40%') + '<div></div><div></div>';
+document.getElementById('spec').innerHTML = Array.from({ length: 40 }, (_, i) => `<div style="height:${(18 + 70 * Math.exp(-i / 14) * (0.6 + 0.4 * Math.sin(i * 1.7) ** 2)).toFixed(0)}%"></div>`).join('');
+
+// Puck position: x = haze, y = space.
+const px = 30 + H * 540, py = 416 - S * 386;
+Object.assign(document.getElementById('puck').style, { left: px + 'px', top: py + 'px' });
+document.getElementById('cx').style.left = px + 'px';
+document.getElementById('cy').style.top = py + 'px';
+Object.assign(document.getElementById('chip').style, { left: (px + 38) + 'px', top: (py - 12) + 'px' });
+document.getElementById('chip').innerHTML = `HAZE <i>${Math.round(H * 100)}</i> &nbsp;·&nbsp; SPACE <i>${Math.round(S * 100)}</i>`;
+
+// Reels: two spools with tape packs, the left one fuller.
+function reels(t) {
+  const sv = document.getElementById('reels'), y = 53;
+  const spool = (x, pack, rot) => {
+    let s = `<circle cx="${x}" cy="${y}" r="${pack}" fill="#3a2a2c" stroke="rgba(255,190,160,.18)"/><circle cx="${x}" cy="${y}" r="17" fill="#1a1622" stroke="rgba(255,255,255,.25)" stroke-width="1.5"/>`;
+    for (let k = 0; k < 3; k++) { const a = rot + k * 2.094; s += `<line x1="${x + 6 * Math.cos(a)}" y1="${y + 6 * Math.sin(a)}" x2="${x + 15 * Math.cos(a)}" y2="${y + 15 * Math.sin(a)}" stroke="#ffc9a8" stroke-width="3" stroke-linecap="round"/>`; }
+    return s + `<circle cx="${x}" cy="${y}" r="4" fill="#ffc9a8"/>`;
+  };
+  sv.innerHTML = `<path d="M${84} ${y + 30} L146 ${y + 34} L208 ${y + 24}" stroke="#4a3433" stroke-width="2" fill="none"/>` + spool(84, 31, t * 1.3) + spool(208, 24, t * 1.7);
+}
+reels(0.4);
+
+// Pad background shader: dusk horizon, drifting fog (space), stars (space), tape warble, grain and scanlines (haze).
+const cv = document.getElementById('gl'), gl = cv.getContext('webgl');
+const vs = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }';
+const fs = `precision highp float; uniform vec2 R; uniform float T, HZ, SP;
+float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n2(vec2 p){ vec2 i = floor(p), f = fract(p), u = f*f*(3.-2.*f); return mix(mix(h1(i), h1(i+vec2(1,0)), u.x), mix(h1(i+vec2(0,1)), h1(i+vec2(1,1)), u.x), u.y); }
+float fbm(vec2 p){ float v = 0., a = .5; for (int i = 0; i < 5; i++){ v += a*n2(p); p *= 2.03; a *= .5; } return v; }
+void main(){
+  vec2 uv = gl_FragCoord.xy / R; float asp = R.x / R.y;
+  uv.x += (n2(vec2(uv.y*5., T*.7)) - .5) * .016 * HZ;
+  float hz = .30;
+  vec3 top = vec3(.045,.035,.11), mid = vec3(.20,.10,.28), hor = vec3(1.,.60,.46);
+  vec3 c = mix(mid, top, smoothstep(hz, 1., uv.y));
+  c = mix(hor*.95, c, smoothstep(hz - .01, hz + .30, uv.y));
+  vec2 sp = vec2(.5, hz + .085); float d = length((uv - sp) * vec2(asp, 1.));
+  float disc = smoothstep(.105, .1, d) * step(hz, uv.y);
+  float bands = step(.5, fract((uv.y - hz) * 46.)) + step(uv.y, hz + .06) * 0.;
+  disc *= mix(1., bands, smoothstep(hz + .09, hz, uv.y));
+  c += vec3(1., .56, .46) * exp(-d * 5.5) * .55;
+  c = mix(c, mix(vec3(1., .86, .62), vec3(1., .45, .55), smoothstep(hz + .18, hz, uv.y)), disc);
+  if (uv.y < hz) {
+    float k = (hz - uv.y) / hz;
+    vec3 w = mix(vec3(.23,.11,.25), vec3(.035,.03,.07), pow(k, .6));
+    float rip = .5 + .5 * sin(uv.y * 260. / (k + .15) + T * 2. + n2(uv * vec2(20., 60.)) * 5.);
+    float ref = exp(-abs(uv.x - .5) * (9. + k * 18.)) * rip;
+    c = w + vec3(1., .55, .47) * ref * .5 * (1. - k);
+  }
+  float f = fbm(vec2(uv.x * 2.6 + T * .035, uv.y * 5.5 - T * .015));
+  float f2 = fbm(vec2(uv.x * 1.3 - T * .02, uv.y * 2.8 + 3.));
+  float fog = smoothstep(.45, .95, f * .65 + f2 * .6) * (exp(-abs(uv.y - hz) * 3.2) + .25 * SP);
+  c += vec3(.95, .62, .78) * fog * (.12 + .55 * SP);
+  vec2 g = uv * vec2(asp, 1.) * 70.; vec2 gi = floor(g); float s = h1(gi);
+  float st = step(.982, s) * smoothstep(.45, 0., length(fract(g) - .5)) * (.55 + .45 * sin(T * 2. + s * 60.)) * smoothstep(hz + .12, .95, uv.y);
+  c += vec3(.92, .9, 1.) * st * (.25 + 1.1 * SP);
+  float l = dot(c, vec3(.299, .587, .114));
+  c = mix(c, vec3(l) * vec3(1.08, .96, .86) + .03, HZ * .32);
+  c += (h1(gl_FragCoord.xy + fract(T) * 91.) - .5) * (.025 + .085 * HZ);
+  c *= 1. - HZ * .07 * (.5 + .5 * sin(gl_FragCoord.y * 1.7));
+  vec2 v = uv - .5; c *= 1. - dot(v, v) * .85;
+  gl_FragColor = vec4(c, 1.);
+}`;
+const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(o); return o; };
+const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr); gl.useProgram(pr);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+const U = n => gl.getUniformLocation(pr, n);
+function frame(t) {
+  t = t / 1000 + 12.3;
+  gl.viewport(0, 0, cv.width, cv.height);
+  gl.uniform2f(U('R'), cv.width, cv.height); gl.uniform1f(U('T'), t); gl.uniform1f(U('HZ'), H); gl.uniform1f(U('SP'), S);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  reels(t);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,148 +1,123 @@
-"""Render an original 8-bar stereo loop at 120 BPM. Usage: python tools/demo_loop.py dry.wav"""
-
-import argparse
-import wave
-
+"""Clean demo loop for listening tests: 82 BPM, Rhodes-like chords, bass, drums, a small melody.
+Everything is synthesized here, so there are no rights issues. Usage: python demo_loop.py out.wav [bars]"""
+import sys, wave
 import numpy as np
 
-
-RATE = 48_000
-STEP = RATE * 60 // (120 * 4)  # frames per sixteenth
-FRAMES = 8 * 16 * STEP
-TAU = 2 * np.pi
-
-
-def hz(note):
-    return 440 * 2 ** ((note - 69) / 12)
+SR = 48000
+BPM = 82.0
+BEAT = 60.0 / BPM
+rng = np.random.default_rng(7)
 
 
-def timebase(seconds):
-    return np.arange(round(seconds * RATE)) / RATE
+def note_hz(n):  # MIDI note number
+    return 440.0 * 2 ** ((n - 69) / 12)
 
 
-def envelope(t, attack, release):
-    return np.minimum(1, t / attack) * np.minimum(1, (len(t) / RATE - t) / release)
+def fft_filter(x, lo=None, hi=None):
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    g = np.ones_like(f)
+    if lo: g *= 1 / np.sqrt(1 + (lo / np.maximum(f, 1)) ** 4)
+    if hi: g *= 1 / np.sqrt(1 + (f / hi) ** 4)
+    return np.fft.irfft(X * g, len(x))
 
 
-def noise(rng, t, low, high):
-    """Band-limited noise with smooth spectral shoulders."""
-    f = np.fft.rfftfreq(len(t), 1 / RATE)
-    spectrum = np.fft.rfft(rng.standard_normal(len(t)))
-    spectrum *= (1 - np.exp(-(f / low) ** 4)) * np.exp(-(f / high) ** 4)
-    return np.fft.irfft(spectrum, n=len(t)) / np.sqrt((high - low) / (RATE / 2))
+def ep(freq, dur, vel):
+    t = np.arange(int(dur * SR)) / SR
+    env = np.exp(-t / 1.6) * np.minimum(1, t / 0.004)
+    tine = np.exp(-t / 0.06) * 0.12 * np.sin(2 * np.pi * freq * 7.1 * t)
+    body = np.sin(2 * np.pi * freq * t + 0.6 * np.exp(-t / 0.4) * np.sin(2 * np.pi * freq * t))
+    body += 0.18 * np.sin(2 * np.pi * freq * 2 * t) * np.exp(-t / 0.7)
+    trem = 1 + 0.12 * np.sin(2 * np.pi * 4.2 * t)
+    return vel * (body * env * trem + tine)
 
 
-def keys(note, steps, detune=1):
-    t = timebase(steps * STEP / RATE + .22)
-    p = TAU * hz(note) * detune * t
-    tine = np.sin(p + .75 * np.exp(-10 * t) * np.sin(2.01 * p))
-    body = .62 * tine + .38 * np.sin(.997 * p) + .16 * np.sin(2 * p)
-    return body * (.4 + .6 * np.exp(-2.8 * t)) * envelope(t, .009, .22)
+def bass(freq, dur):
+    t = np.arange(int(dur * SR)) / SR
+    env = np.minimum(1, t / 0.008) * np.exp(-t / 0.9)
+    return (np.sin(2 * np.pi * freq * t) + 0.25 * np.sin(4 * np.pi * freq * t)) * env
 
 
-def glass(note):
-    t = timebase(.85)
-    p = TAU * hz(note) * t
-    carrier = np.sin(p + .57 * np.exp(-14 * t) * np.sin(2.005 * p))
-    rim = .23 * np.sin(2.002 * p) + .19 * np.sin(3.98 * p) + .12 * np.sin(6.23 * p)
-    return (carrier * np.exp(-4.9 * t) + rim * np.exp(-17 * t)) * envelope(t, .003, .07)
+def kick():
+    t = np.arange(int(0.5 * SR)) / SR
+    f = 46 + 90 * np.exp(-t / 0.035)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    return np.sin(ph) * np.exp(-t / 0.22) + 0.3 * np.exp(-t / 0.003) * rng.standard_normal(len(t)) * 0.3
 
 
-def bass(note, steps):
-    t = timebase(steps * STEP / RATE)
-    p = TAU * hz(note) * (t + .001 * (1 - np.exp(-110 * t)))
-    body = np.sin(p) + .32 * np.sin(2 * p) + .12 * np.sin(3 * p)
-    return body * (.72 + .28 * np.exp(-6 * t)) * envelope(t, .012, .037)
+def snare():
+    t = np.arange(int(0.35 * SR)) / SR
+    n = fft_filter(rng.standard_normal(len(t)), lo=1200, hi=9000) * np.exp(-t / 0.09)
+    tone = np.sin(2 * np.pi * 185 * t) * np.exp(-t / 0.05)
+    return 0.55 * n / np.abs(n).max() + 0.45 * tone
 
 
-def kick(rng):
-    t = timebase(.29)
-    p = TAU * (51 * t + 3.1 * (1 - np.exp(-49 * t)) + .53 * (1 - np.exp(-650 * t)))
-    body = np.sin(p) + .16 * np.sin(2 * p) * np.exp(-24 * t)
-    click = .26 * noise(rng, t, 1450, 7400) * np.exp(-470 * t)
-    return (body * np.exp(-14 * t) + click) * envelope(t, .00055, .04)
+def hat(open_=False):
+    t = np.arange(int((0.25 if open_ else 0.08) * SR)) / SR
+    n = fft_filter(rng.standard_normal(len(t)), lo=7000, hi=16000)
+    return n / np.abs(n).max() * np.exp(-t / (0.09 if open_ else 0.018))
 
 
-def snare(rng):
-    t = timebase(.24)
-    p = TAU * (188 * t + .99 * (1 - np.exp(-90 * t)))
-    shell = (np.sin(p) + .48 * np.sin(1.73 * p)) * np.exp(-28 * t)
-    snap = noise(rng, t, 950, 9700) * (.55 * np.exp(-23 * t) + .34 * np.exp(-170 * t))
-    # Two quiet secondary impacts keep the backbeat broad without adding reverb.
-    for offset in (.008, .016):
-        snap += .34 * noise(rng, t, 740, 3200) * np.exp(-340 * np.abs(t - offset))
-    return (.78 * shell + snap) * envelope(t, .0007, .05)
+def place(buf, s, t0, gain=1.0):
+    i = int(t0 * SR)
+    j = min(len(buf), i + len(s))
+    if i < len(buf):
+        buf[i:j] += s[: j - i] * gain
 
 
-def hat(rng, opened):
-    t = timebase(.24 if opened else .085)
-    fizz = noise(rng, t, 5350, 15000)
-    metal = np.sin(TAU * 7291 * t) + np.sin(TAU * 9319 * t)
-    return (fizz + .2 * metal) * np.exp(-(19 if opened else 66) * t) * envelope(t, .001, .018)
-
-
-def render():
-    rng = np.random.default_rng(4861)
-    mix = np.zeros((FRAMES, 2))
-
-    def add(step, signal, gain, pan=0):
-        # Fold the final note tails back onto bar one, also for pickups before beat one.
-        start = round(step * STEP) % FRAMES
-        stereo = signal[:, None] * gain * np.sqrt([1 - pan, 1 + pan])
-        count = min(len(signal), FRAMES - start)
-        mix[start:start + count] += stereo[:count]
-        mix[:len(signal) - count] += stereo[count:]
-
-    # Root, voiced chord and syncopated top line in F# minor.
-    score = [
-        (38, (54, 57, 61, 64), ((0, 73), (3, 69), (6, 76), (10, 73), (14, 69))),
-        (40, (52, 56, 59, 66), ((2, 71), (5, 68), (8, 66), (12, 68))),
-        (30, (52, 57, 61, 68), ((0, 69), (3, 73), (7, 76), (10, 80), (14, 76))),
-        (37, (52, 56, 59, 64), ((1, 75), (4, 73), (10, 68), (13, 71))),
-        (38, (54, 57, 61, 64), ((0, 73), (3, 69), (6, 76), (10, 73), (12, 76), (14, 78))),
-        (37, (52, 56, 59, 64), ((2, 76), (5, 75), (8, 73), (12, 68))),
-        (35, (54, 57, 61, 62), ((0, 69), (3, 73), (7, 74), (10, 78), (14, 73))),
-        (40, (52, 56, 61, 66), ((1, 71), (4, 68), (8, 66), (11, 68), (14, 69))),
-    ]
-    for bar, (root, chord, melody) in enumerate(score):
-        pos = 16 * bar
-        for i, note in enumerate(chord):
-            pan = (-.54, .7, -.73, .57)[i]
-            for onset, duration, gain in ((.045 * i, 8.6, .072), (10 + .032 * i, 3.5, .057)):
-                add(pos + onset, keys(note, duration), gain, pan)
-                add(pos + onset + .11, keys(note, duration, 1.004), .55 * gain, -pan)
-        for j, (step, note) in enumerate(melody):
-            add(pos + step + .03 * (step % 2), glass(note),
-                .139 if step % 2 == 0 else .104, .14 * np.sin(j * 2 + bar))
-        add(pos + .15, bass(root, 5.65), .169)
-        add(pos + 6, bass(root + 12, 1.7), .094)
-        add(pos + 8.1, bass(root, 4.6), .15)
-        add(pos + 14, bass(root + 7, 1.73), .111)
-
-        kicks = ((0, 6, 10), (0, 3, 9, 14), (0, 7, 10), (0, 6, 9))[bar % 4]
-        for step in kicks:
-            add(pos + step, kick(rng), .47 if step == 0 else .392)
-        for step in (4, 12):
-            add(pos + step + .032, snare(rng), .212)
-        ghosts = (7, 11, 14, 15) if bar % 4 == 3 else (3, 10) if bar % 2 else (7, 15)
-        for step in ghosts:
-            add(pos + step + .07, snare(rng), .049 if step != 14 else .101, -.18)
-        for step in range(0, 16, 2):
-            opened = (step == 14 and bar % 2 == 0) or (step == 6 and bar % 2 == 1)
-            add(pos + step + rng.uniform(0, .026), hat(rng, opened),
-                .049 if step % 4 else .036, .27)
-        for step in (1, 5, 9, 11, 15):
-            add(pos + step + .07, hat(rng, False), .021, -.38)
-
-    mix -= mix.mean(axis=0)
-    return mix * (10 ** (-3 / 20) / np.max(np.abs(mix)))
+def main():
+    out = sys.argv[1] if len(sys.argv) > 1 else "demo_dry.wav"
+    bars = int(sys.argv[2]) if len(sys.argv) > 2 else 8
+    total = bars * 4 * BEAT + 3.0
+    n = int(total * SR)
+    L, R = np.zeros(n), np.zeros(n)
+    chords = [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]]  # Fmaj7 Em7 Dm7 Cmaj7
+    roots = [41, 40, 38, 36]
+    melody = [(0, 72, 1.0), (1.5, 69, 0.5), (2, 67, 1.0), (3, 64, 1.0), (4, 65, 1.5), (5.5, 67, 0.5), (6, 64, 2.0),
+              (8, 72, 1.0), (9, 74, 0.5), (9.5, 72, 0.5), (10, 69, 2.0), (12, 67, 1.0), (13, 64, 1.0), (14, 62, 2.0)]
+    K, S, H, HO = kick(), snare(), hat(), hat(True)
+    for b in range(bars):
+        t0 = b * 4 * BEAT
+        c = chords[b % 4]
+        for k, nn in enumerate(c):  # slightly strummed chord, spread in stereo
+            s = ep(note_hz(nn), 4 * BEAT + 1.2, 0.17)
+            pan = -0.35 + 0.7 * k / 3
+            place(L, s, t0 + 0.012 * k, 1 - max(0, pan))
+            place(R, s, t0 + 0.012 * k, 1 + min(0, pan))
+        for k, nn in enumerate(c[1:]):  # off-beat stab
+            s = ep(note_hz(nn + 12), 1.2, 0.06)
+            place(L, s, t0 + 2.5 * BEAT, 0.9); place(R, s, t0 + 2.5 * BEAT, 1.0)
+        bs = bass(note_hz(roots[b % 4]), 2.2 * BEAT)
+        place(L, bs, t0, 0.5); place(R, bs, t0, 0.5)
+        bs2 = bass(note_hz(roots[b % 4] + 7), 1.2 * BEAT)
+        place(L, bs2, t0 + 2.75 * BEAT, 0.4); place(R, bs2, t0 + 2.75 * BEAT, 0.4)
+        for beat in range(4):
+            tb = t0 + beat * BEAT
+            if beat in (0, 2) or (beat == 3 and b % 2):
+                kt = tb + (0.5 * BEAT if beat == 3 else 0)
+                place(L, K, kt, 0.8); place(R, K, kt, 0.8)
+            if beat in (1, 3):
+                place(L, S, tb + 0.01, 0.42); place(R, S, tb + 0.01, 0.48)
+            for e in range(2):
+                th = tb + e * BEAT * 0.56
+                hs = HO if (e == 1 and beat == 3) else H
+                g = 0.09 if e == 0 else 0.06
+                place(L, hs, th, g * 1.1); place(R, hs, th, g * 0.8)
+        if b % 4 == 0 and b >= 4:  # melody over the second half
+            for (bt, nn, du) in melody:
+                s = ep(note_hz(nn), du * BEAT + 0.8, 0.11)
+                place(L, s, t0 + bt * BEAT, 0.8); place(R, s, t0 + bt * BEAT, 1.0)
+    mix = np.stack([L, R], 1)
+    mix /= np.abs(mix).max() / 10 ** (-1.0 / 20)
+    pcm = (np.clip(mix, -1, 1) * 8388607).astype(np.int32)
+    b = np.zeros((pcm.shape[0], 2, 3), np.uint8)
+    for k in range(3):
+        b[:, :, k] = (pcm >> (8 * k)) & 0xFF
+    with wave.open(out, "wb") as w:
+        w.setnchannels(2); w.setsampwidth(3); w.setframerate(SR)
+        w.writeframes(b.tobytes())
+    print(out, f"{total:.1f} s")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", help="Output WAV file")
-    args = parser.parse_args()
-    pcm = np.rint(render() * 32767).astype("<i2")
-    with wave.open(args.output, "wb") as output:
-        output.setparams((2, 2, RATE, FRAMES, "NONE", "not compressed"))
-        output.writeframes(pcm.tobytes())
+    main()
